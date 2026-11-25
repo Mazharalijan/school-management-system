@@ -31,6 +31,21 @@ function DialogClose({
   return <DialogPrimitive.Close data-slot="dialog-close" {...props} />
 }
 
+function DialogCloseButton({ render, children, className, ...props }) {
+  return (
+    <DialogPrimitive.Close
+      data-slot="dialog-close"
+      render={render ?? <Button type="button" variant="ghost" className={cn(
+              'bg-red-600 h-8 gap-1.5 px-3 text-xs font-bold shadow-sm text-white hover:cursor-pointer hover:bg-red-700 hover:text-white',
+              className
+            )} size="icon-sm" />}
+      {...props}
+    >
+      {children}
+    </DialogPrimitive.Close>
+  );
+}
+
 function DialogOverlay({
   className,
   ...props
@@ -65,7 +80,7 @@ function DialogContent({
         {...props}
       >
         {children}
-        {showCloseButton && (
+        {/* {showCloseButton && (
           <DialogPrimitive.Close
             data-slot="dialog-close"
             render={
@@ -80,7 +95,7 @@ function DialogContent({
             />
             <span className="sr-only">Close</span>
           </DialogPrimitive.Close>
-        )}
+        )} */}
       </DialogPrimitive.Popup>
     </DialogPortal>
   )
@@ -159,6 +174,7 @@ function DialogDescription({
 export {
   Dialog,
   DialogClose,
+  DialogCloseButton,
   DialogContent,
   DialogDescription,
   DialogFooter,
