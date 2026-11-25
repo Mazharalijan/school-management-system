@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import AppLayout from '@/Layouts/AppLayout';
-import { router, Link } from '@inertiajs/react';
+import { router, Link, usePage } from '@inertiajs/react';
 import PageHeader from '@/components/PageHeader';
 import FilterBar from '@/components/FilterBar';
 import SearchInput from '@/components/SearchInput';
@@ -9,6 +9,7 @@ import StudentTable from './components/StudentTable';
 import StudentFormModal from './components/StudentFormModal';
 import StudentDetailsModal from './components/StudentDetailsModal';
 import CollectPaymentModal from '@/Pages/Students/components/CollectPaymentModal';
+import FeeReceiptModal from '@/Pages/Students/components/FeeReceiptModal';
 import { UserPlus, TrendingUp } from 'lucide-react';
 
 export default function StudentIndex({ students, classes, filters }) {
@@ -16,6 +17,8 @@ export default function StudentIndex({ students, classes, filters }) {
     const [isFormModalOpen, setIsFormModalOpen] = useState(false);
     const [isDetailsModalOpen, setIsDetailsModalOpen] = useState(false);
     const [isPaymentModalOpen, setIsPaymentModalOpen] = useState(false);
+    const [isReceiptModalOpen, setIsReceiptModalOpen] = useState(false);
+    const [paymentReceipt, setPaymentReceipt] = useState(null);
     const [selectedStudent, setSelectedStudent] = useState(null);
 
     // Search & Filter state initialized from props
@@ -89,9 +92,13 @@ export default function StudentIndex({ students, classes, filters }) {
         setIsPaymentModalOpen(true);
     };
 
-    const handleClosePaymentModal = () => {
+    const handleClosePaymentModal = (receipt) => {
         setIsPaymentModalOpen(false);
         setSelectedStudent(null);
+        if (receipt) {
+            setPaymentReceipt(receipt);
+            setIsReceiptModalOpen(true);
+        }
     };
 
     const handleDeleteStudent = (studentId) => {
@@ -176,6 +183,16 @@ export default function StudentIndex({ students, classes, filters }) {
                     student={selectedStudent}
                 />
             )}
+
+            {/* Fee Receipt Print Modal — shown after successful payment */}
+            <FeeReceiptModal
+                isOpen={isReceiptModalOpen}
+                onClose={() => {
+                    setIsReceiptModalOpen(false);
+                    setPaymentReceipt(null);
+                }}
+                receipt={paymentReceipt}
+            />
         </AppLayout>
     );
 }

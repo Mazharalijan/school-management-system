@@ -48,10 +48,12 @@ class HandleInertiaRequests extends Middleware
                 ] : null,
             ],
             'flash' => [
-                'message' => fn () => $request->session()->get('message'),
-                'error' => fn () => $request->session()->get('error'),
-                'success' => fn () => $request->session()->get('success'),
-                'status' => fn () => $request->session()->get('status'),
+                'message'         => fn () => $request->session()->get('message'),
+                'error'           => fn () => $request->session()->get('error'),
+                'success'         => fn () => $request->session()->get('success'),
+                'status'          => fn () => $request->session()->get('status'),
+                'payment_receipt' => fn () => $request->session()->get('payment_receipt'),
+                'payment_receipt' => fn () => $request->session()->get('payment_receipt'),
             ],
             'system_settings' => fn () => SystemSetting::first([
                 'school_name',

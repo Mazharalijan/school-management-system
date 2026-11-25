@@ -23,9 +23,9 @@ class SystemAndAcademicSeeder extends Seeder
         // 1. System Settings
         DB::table('system_settings')->insert([
             'id' => 1,
-            'school_name' => 'Army Public School & College System',
+            'school_name' => 'Smart Public School',
             'school_tagline' => 'Excellence, Discipline & Character Building',
-            'logo_path' => 'logos/aps_logo.png',
+            'logo_path' => 'settings/school_logo.png',
             'registration_number' => 'REG-2026-99481',
             'current_session_year' => '2026-2027',
             'currency_symbol' => 'Rs.',
@@ -34,9 +34,9 @@ class SystemAndAcademicSeeder extends Seeder
             'date_format' => 'Y-m-d',
             'phone' => '+92-91-5550192',
             'alt_phone' => '+92-91-5550193',
-            'email' => 'info@aps.edu.pk',
-            'website' => 'https://aps.edu.pk',
-            'address' => 'The Mall Road, Peshawar Cantt, Khyber Pakhtunkhwa',
+            'email' => 'info@sms.edu.pk',
+            'website' => 'https://localhost:8000',
+            'address' => 'Tangi,Charsadda, Khyber Pakhtunkhwa, Pakistan',
             'invoice_prefix' => 'INV-',
             'receipt_footer_note' => 'Fees once deposited are non-refundable. Computer generated receipt.',
             'dashboard_theme' => 'shadcn',
@@ -61,7 +61,7 @@ class SystemAndAcademicSeeder extends Seeder
 
         for ($i = 1; $i <= 15; $i++) {
             DB::table('users')->updateOrInsert(
-                ['email' => "staff{$i}@school.edu.pk"],
+                ['email' => "staff{$i}@sms.edu.pk"],
                 [
                     'name' => 'Staff Member '.$i,
                     'first_name' => 'Staff',

@@ -8,7 +8,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import ProfileAvatar from '@/components/ProfileAvatar';
 import { UserCheck, UserRoundX } from 'lucide-react';
 
-export default function CollectPaymentModal({ isOpen, onClose, student, unpaidInvoices: rawUnpaidInvoices }) {
+export default function CollectPaymentModal({ isOpen, onClose, student, unpaidInvoices: rawUnpaidInvoices, onPaymentSuccess }) {
   const [amountPaidInput, setAmountPaidInput] = useState('');
 
   // Extract all invoices across student record
@@ -112,10 +112,11 @@ export default function CollectPaymentModal({ isOpen, onClose, student, unpaidIn
   const handleSubmit = (e) => {
     e.preventDefault();
     post(route('fees.payments.collect'), {
-      onSuccess: () => {
+      onSuccess: (page) => {
         reset();
         setAmountPaidInput('');
-        onClose();
+        const receipt = page?.props?.flash?.payment_receipt;
+        onClose(receipt || null);
       },
     });
   };

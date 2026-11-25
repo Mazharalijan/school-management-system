@@ -6,6 +6,8 @@ use App\Http\Requests\CollectPaymentRequest;
 use App\Http\Requests\GenerateInvoicesRequest;
 use App\Http\Requests\SaveFeeStructureRequest;
 use App\Http\Requests\SaveStudentProfileRequest;
+use App\Models\FeeInvoice;
+use App\Models\SystemSetting;
 use App\Services\FeeService;
 use Exception;
 use Illuminate\Http\JsonResponse;
@@ -87,6 +89,64 @@ class FeeController extends Controller
             (int) (auth()->id() ?? 1)
         );
 
-        return redirect()->back()->with('success', 'Payment processed and ledger updated successfully.');
+        // Load full receipt data for the print slip
+        $payment->load([
+            'student.current_enrollment.schoolClass',
+            'student.current_enrollment.section',
+            'invoices.items',
+            'receivedBy:id,name',
+        ]);
+
+        $student = $payment->student;
+        $sessionYear = SystemSetting::first(['current_session_year'])?->current_session_year;
+
+        // All invoices for the student in the current session (for history table)
+        $sessionInvoices = FeeInvoice::where('student_id', $student->id)
+            ->where('session_year', $sessionYear)
+            ->orderBy('month_order')
+            ->get(['id', 'invoice_no', 'month', 'month_order', 'session_year', 'total_amount', 'paid_amount', 'due_amount', 'status']);
+
+        // Total outstanding balance after this payment
+        $totalRemainingDue = FeeInvoice::where('student_id', $student->id)
+            ->where('due_amount', '>', 0)
+            ->sum('due_amount');
+
+        $receiptData = [
+            'receipt_no' => $payment->receipt_no,
+            'payment_date' => $payment->payment_date,
+            'payment_method' => $payment->payment_method,
+            'transaction_reference' => $payment->transaction_reference,
+            'note' => $payment->note,
+            'amount_paid' => $payment->amount_paid,
+            'total_remaining_due' => $totalRemainingDue,
+            'received_by' => $payment->receivedBy?->name ?? 'Admin',
+            'allocations' => $payment->invoices->map(fn ($inv) => [
+                'invoice_no' => $inv->invoice_no,
+                'month' => $inv->month,
+                'session_year' => $inv->session_year,
+                'total_amount' => $inv->total_amount,
+                'amount_allocated' => $inv->pivot->amount_allocated,
+                'paid_amount' => $inv->paid_amount,
+                'due_amount' => $inv->due_amount,
+                'status' => $inv->status,
+            ]),
+            'session_invoices' => $sessionInvoices,
+            'student' => [
+                'id' => $student->id,
+                'first_name' => $student->first_name,
+                'last_name' => $student->last_name,
+                'full_name' => $student->full_name ?? "{$student->first_name} {$student->last_name}",
+                'roll_number' => $student->roll_number,
+                'admission_number' => $student->admission_number,
+                'photo_path' => $student->photo_path,
+                'father_name' => $student->father_name,
+                'class_name' => $student->current_enrollment?->schoolClass?->name,
+                'section_name' => $student->current_enrollment?->section?->name,
+            ],
+        ];
+
+        return redirect()->back()
+            ->with('success', 'Payment processed and ledger updated successfully.')
+            ->with('payment_receipt', $receiptData);
     }
 }
