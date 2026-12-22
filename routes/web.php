@@ -88,22 +88,28 @@ Route::middleware('auth')->group(function () {
         // Invoices & Voucher Generation
         Route::get('invoices', [FeeInvoiceController::class, 'index'])->name('invoices.index');
         Route::post('invoices/generate', [FeeInvoiceController::class, 'generate'])->name('invoices.generate');
-        Route::get('invoices/{invoice}', [FeeInvoiceController::class, 'show'])->name('invoices.show');
+        Route::get('invoices/class-students', [FeeInvoiceController::class, 'classStudents'])->name('invoices.class-students');
+        Route::get('invoices/{invoice}', [FeeInvoiceController::class, 'show'])->name('invoices.show')->withTrashed();
         Route::post('invoices/{invoice}/collect', [FeeInvoiceController::class, 'collectPayment'])->name('invoices.collect');
+        Route::post('invoices/{invoice}/cancel', [FeeInvoiceController::class, 'cancel'])->name('invoices.cancel');
 
         // Additional Fee Configurations
-        Route::post('/class-structure', [FeeController::class, 'storeClassStructure'])->name('class-structure.store');
         Route::post('/student-profile', [FeeController::class, 'storeStudentProfile'])->name('student-profile.store');
+        Route::get('/student-profile/{student}/context', [FeeController::class, 'studentFeeContext'])->name('student-profile.context');
         Route::post('/payments/collect', [FeeController::class, 'collectPayment'])->name('payments.collect');
+        Route::post('/payments/{payment}/void', [FeeController::class, 'voidPayment'])->name('payments.void');
     });
 
     // --- Staff Salary Routes ---
     Route::post('/staff/salary/advance', [StaffSalaryController::class, 'issueAdvance'])->name('staff.salary.advance');
     Route::post('/staff/salary/settlement', [StaffSalaryController::class, 'processSettlement'])->name('staff.salary.settlement');
+    Route::post('/staff/salary/settlement/{settlement}/reverse', [StaffSalaryController::class, 'reverseSettlement'])->name('staff.salary.settlement.reverse');
 
     // --- Inventory Routes ---
     Route::get('/inventory', [InventoryController::class, 'index'])->name('inventory.index');
     Route::post('/inventory/items', [InventoryController::class, 'store'])->name('inventory.items.store');
+    Route::put('/inventory/items/{item}', [InventoryController::class, 'update'])->name('inventory.items.update');
+    Route::delete('/inventory/items/{item}', [InventoryController::class, 'destroy'])->name('inventory.items.destroy');
     Route::post('/inventory/allocate', [InventoryController::class, 'allocate'])->name('inventory.allocate');
     Route::post('/inventory/return/{id}', [InventoryController::class, 'returnAsset'])->name('inventory.return');
     Route::post('/inventory/report-damaged', [InventoryController::class, 'reportDamaged'])->name('inventory.report-damaged');
@@ -153,7 +159,7 @@ Route::middleware('auth')->group(function () {
     Route::get('/exam-class-papers/{exam_class_paper}/preview', [ExamClassPaperController::class, 'preview'])
         ->name('exam-class-papers.preview');
 
-    Route::resource('exam-class-papers', ExamClassPaperController::class);
+    Route::resource('exam-class-papers', ExamClassPaperController::class)->except(['edit']);
 
     // Flat Section Management Alias Route
     Route::post('paper/sections', [ExamClassPaperController::class, 'storeSection'])->name('paper.sections.store');
@@ -177,7 +183,7 @@ Route::middleware('auth')->group(function () {
     Route::resource('schedules', ExamScheduleController::class)->except(['create', 'edit', 'show']);
 
     // --- Question Papers Legacy Routes ---
-    Route::resource('papers', ExamPaperController::class);
+    Route::resource('papers', ExamPaperController::class)->only(['index', 'create', 'store', 'show']);
     Route::patch('papers/{examPaper}/print-status', [ExamPaperController::class, 'updatePrintStatus'])
         ->name('papers.update-print-status');
 
@@ -204,22 +210,6 @@ Route::middleware('auth')->group(function () {
             ->name('break-config.update');
     });
 
-    Route::prefix('admin/exam')->name('admin.exam.')->group(function () {
-
-        // Marks Entry Grid Page
-        Route::get('/marks/entry', [StudentMarkController::class, 'entryForm'])->name('marks.entry');
-
-        // Save Bulk Marks Post Route
-        Route::post('/marks/store', [StudentMarkController::class, 'storeBulkMarks'])->name('marks.store');
-
-        // Process Class Rankings
-        Route::post('/marks/process', [StudentMarkController::class, 'processResults'])->name('marks.process');
-
-        // Individual DMC Certificate Route
-        Route::get('/marks/dmc/{examResult}', [StudentMarkController::class, 'dmcView'])->name('marks.dmc');
-
-    });
-
     // --- Expenses & Profit and Loss (P&L) Routes ---
     Route::prefix('expenses')->name('expenses.')->group(function () {
         Route::get('/', [ExpenseController::class, 'index'])->name('index');
@@ -227,6 +217,8 @@ Route::middleware('auth')->group(function () {
         Route::put('/{expense}', [ExpenseController::class, 'update'])->name('update');
         Route::delete('/{expense}', [ExpenseController::class, 'destroy'])->name('destroy');
         Route::post('/categories', [ExpenseController::class, 'storeCategory'])->name('categories.store');
+        Route::put('/categories/{category}', [ExpenseController::class, 'updateCategory'])->name('categories.update');
+        Route::delete('/categories/{category}', [ExpenseController::class, 'destroyCategory'])->name('categories.destroy');
     });
 
     // --- Student Fines Routes ---
@@ -235,6 +227,7 @@ Route::middleware('auth')->group(function () {
         Route::post('/', [StudentFineController::class, 'store'])->name('store');
         Route::post('/{fine}/collect', [StudentFineController::class, 'collect'])->name('collect');
         Route::post('/{fine}/waive', [StudentFineController::class, 'waive'])->name('waive');
+        Route::post('/{fine}/reverse', [StudentFineController::class, 'reverseCollection'])->name('reverse');
         Route::delete('/{fine}', [StudentFineController::class, 'destroy'])->name('destroy');
     });
 
@@ -245,6 +238,8 @@ Route::middleware('auth')->group(function () {
         Route::post('/fees/store', [ExamPaperAccountingController::class, 'storeFee'])->name('fees.store');
         Route::post('/fees/{paperFee}/collect', [ExamPaperAccountingController::class, 'collectFee'])->name('fees.collect');
         Route::delete('/fees/{paperFee}', [ExamPaperAccountingController::class, 'destroyFee'])->name('fees.destroy');
+        Route::post('/fees/{paperFee}/reverse', [ExamPaperAccountingController::class, 'reverseFeeCollection'])->name('fees.reverse');
+        Route::put('/expenses/{expense}', [ExamPaperAccountingController::class, 'updateExpense'])->name('expenses.update');
         Route::post('/expenses', [ExamPaperAccountingController::class, 'storeExpense'])->name('expenses.store');
         Route::delete('/expenses/{expense}', [ExamPaperAccountingController::class, 'destroyExpense'])->name('expenses.destroy');
     });

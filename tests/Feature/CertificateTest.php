@@ -70,6 +70,8 @@ class CertificateTest extends TestCase
         $response = $this->actingAs($this->user)->post(route('certificates.store'), $payload);
         $response->assertSessionHasNoErrors();
         $response->assertRedirect();
+        $response->assertSessionHas('issued_certificate', fn (array $issued) => $issued['sub_type'] === 'character'
+            && str_starts_with($issued['document_number'], 'CC-'));
 
         $this->assertDatabaseHas('student_document_prints', [
             'student_id' => $this->student->id,
@@ -82,6 +84,39 @@ class CertificateTest extends TestCase
         $this->assertEquals('ORIGINAL', $cert->copy_label);
         $this->assertCount(1, $cert->printLogs);
         $this->assertEquals('ORIGINAL', $cert->printLogs->first()->copy_label);
+    }
+
+    public function test_leaving_certificate_marks_student_inactive_and_keeps_details(): void
+    {
+        $this->actingAs($this->user)->post(route('certificates.store'), [
+            'student_id' => $this->student->id,
+            'sub_type' => 'leaving',
+            'issue_date' => '2026-11-16',
+            'leaving_date' => '2026-11-10',
+            'reason' => 'Relocation',
+        ])->assertSessionHasNoErrors();
+
+        $this->assertSame('inactive', $this->student->fresh()->status);
+
+        $cert = StudentDocumentPrint::where('student_id', $this->student->id)->firstOrFail();
+        $this->assertStringStartsWith('SLC-', $cert->document_number);
+        $this->assertSame('2026-11-10', $cert->metadata['leaving_date']);
+    }
+
+    public function test_merit_certificate_stores_achievement_and_keeps_student_active(): void
+    {
+        $this->actingAs($this->user)->post(route('certificates.store'), [
+            'student_id' => $this->student->id,
+            'sub_type' => 'merit',
+            'issue_date' => '2026-11-16',
+            'achievement' => 'First position in Annual Examination',
+        ])->assertSessionHasNoErrors();
+
+        $this->assertSame('active', $this->student->fresh()->status);
+        $this->assertSame(
+            'First position in Annual Examination',
+            StudentDocumentPrint::where('student_id', $this->student->id)->firstOrFail()->metadata['achievement']
+        );
     }
 
     public function test_can_record_multiple_prints_and_increment_count(): void

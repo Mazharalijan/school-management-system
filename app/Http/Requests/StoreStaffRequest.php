@@ -57,7 +57,6 @@ class StoreStaffRequest extends FormRequest
                 'email',
                 'max:100',
                 Rule::unique('staff', 'email')->whereNull('deleted_at'),
-                Rule::unique('users', 'email'),
             ],
             'address' => ['nullable', 'string', 'max:500'],
             'photo' => ['nullable', 'image', 'mimes:jpeg,png,jpg,webp', 'max:5120'],

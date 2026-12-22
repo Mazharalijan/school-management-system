@@ -71,9 +71,13 @@ class Student extends Model
         return $this->hasMany(FeeInvoice::class);
     }
 
+    /**
+     * The student's fee profile for the current academic session.
+     */
     public function feeProfile(): HasOne
     {
-        return $this->hasOne(StudentFeeProfile::class);
+        return $this->hasOne(StudentFeeProfile::class)
+            ->where('session_year', SystemSetting::currentSessionYear());
     }
 
     public function payments(): HasMany

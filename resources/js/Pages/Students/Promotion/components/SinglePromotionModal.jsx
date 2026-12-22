@@ -53,15 +53,24 @@ export default function SinglePromotionModal({
 
     const [selectedTargetClass, setSelectedTargetClass] = useState(null);
 
+    // Sum of the class's recurring heads for the session: the fee a student pays when no
+    // custom rate is set. A different amount entered here is saved as a custom rate.
+    const classMonthlyTotal = (classId, sessionYear) =>
+        feeStructures
+            .filter(
+                (fs) =>
+                    fs.school_class_id === classId &&
+                    fs.fee_head?.type === 'recurring' &&
+                    (!sessionYear || fs.session_year === sessionYear),
+            )
+            .reduce((total, fs) => total + (parseFloat(fs.amount) || 0), 0);
+
     // Update form when student changes
     useEffect(() => {
         if (student && isOpen) {
             const defaultTarget = nextClass?.id || currentClass?.id || classes[0]?.id;
             
-            // Find default fee structure for target class
-            const defaultStructure = feeStructures.find(
-                (fs) => fs.school_class_id === defaultTarget && fs.fee_head?.type === 'recurring'
-            );
+            const defaultMonthlyTotal = classMonthlyTotal(defaultTarget, targetSessionYear);
             const defaultAdmissionStructure = feeStructures.find(
                 (fs) => fs.school_class_id === defaultTarget && fs.fee_head?.type === 'one_time' && fs.fee_head?.title?.toLowerCase().includes('admission')
             );
@@ -71,7 +80,7 @@ export default function SinglePromotionModal({
                 target_class_id: defaultTarget,
                 target_section_id: '',
                 target_session_year: targetSessionYear || '',
-                base_monthly_fee: defaultStructure?.amount || student.current_base_fee || 0,
+                base_monthly_fee: defaultMonthlyTotal || student.current_base_fee || 0,
                 admission_fee: defaultAdmissionStructure?.amount || 0,
                 waive_admission_fee: Boolean(student.current_waive_admission),
                 monthly_discount: student.current_discount || 0,
@@ -93,15 +102,13 @@ export default function SinglePromotionModal({
             }));
         }
 
-        // Auto-fetch default tuition fee if target changed
+        // Prefill the target class's standard monthly total when the target changes
         if (cls) {
-            const struct = feeStructures.find(
-                (fs) => fs.school_class_id === cls.id && fs.fee_head?.type === 'recurring'
-            );
-            if (struct && parseFloat(struct.amount) > 0) {
+            const total = classMonthlyTotal(cls.id, data.target_session_year || targetSessionYear);
+            if (total > 0) {
                 setData((prev) => ({
                     ...prev,
-                    base_monthly_fee: struct.amount,
+                    base_monthly_fee: total,
                 }));
             }
         }
@@ -325,7 +332,7 @@ export default function SinglePromotionModal({
                         {/* Base Monthly Fee */}
                         <div>
                             <label className="block text-xs font-semibold text-foreground mb-1">
-                                Base Monthly Tuition Fee ($)
+                                Monthly Fee (class standard unless changed)
                             </label>
                             <input
                                 type="number"

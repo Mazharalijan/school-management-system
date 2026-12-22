@@ -370,6 +370,9 @@ class StudentTest extends TestCase
 
         $student2->refresh();
         $this->assertEquals('01', $student2->roll_number);
+
+        // Editing without a session keeps the enrollment's "YYYY-YYYY" session
+        $this->assertSame('2026-2027', $student2->current_enrollment->session_year);
     }
 
     public function test_student_update_rejects_duplicate_roll_number_in_same_section(): void

@@ -15,6 +15,13 @@ import { Label } from '@/components/ui/label';
 import ProfileAvatar from '@/components/ProfileAvatar';
 import { Receipt, Plus, Eye, DollarSign, Printer } from 'lucide-react';
 import InvoicePrintModal from './components/InvoicePrintModal';
+import StatusBadge from '@/components/StatusBadge';
+import Money from '@/components/Money';
+
+const MONTHS = [
+    'January', 'February', 'March', 'April', 'May', 'June',
+    'July', 'August', 'September', 'October', 'November', 'December',
+];
 
 export default function Index({ invoices, classes = [], filters = {} }) {
     const [isGenerateModalOpen, setIsGenerateModalOpen] = useState(false);
@@ -23,10 +30,34 @@ export default function Index({ invoices, classes = [], filters = {} }) {
 
     const { data, setData, post, processing, errors, reset } = useForm({
         school_class_id: '',
-        month: 'September',
+        student_id: '',
+        include_year_end_fines: false,
+        month: MONTHS[new Date().getMonth()],
         issue_date: new Date().toISOString().split('T')[0],
         due_date: new Date(Date.now() + 10 * 24 * 60 * 60 * 1000).toISOString().split('T')[0],
     });
+
+    const [classStudents, setClassStudents] = useState([]);
+
+    useEffect(() => {
+        setData('student_id', '');
+        setClassStudents([]);
+
+        if (!data.school_class_id) {
+            return;
+        }
+
+        let cancelled = false;
+        fetch(route('fees.invoices.class-students', { school_class_id: data.school_class_id }), {
+            headers: { Accept: 'application/json' },
+        })
+            .then((res) => (res.ok ? res.json() : []))
+            .then((rows) => !cancelled && setClassStudents(rows));
+
+        return () => {
+            cancelled = true;
+        };
+    }, [data.school_class_id]);
 
     const {
         data: paymentData,
@@ -90,33 +121,9 @@ export default function Index({ invoices, classes = [], filters = {} }) {
         });
     };
 
-    const getStatusBadge = (status) => {
-        switch (status) {
-            case 'paid':
-                return (
-                    <Badge className="bg-emerald-100 text-emerald-800 hover:bg-emerald-100 border-0">
-                        Paid
-                    </Badge>
-                );
-            case 'partially_paid':
-                return (
-                    <Badge className="bg-amber-100 text-amber-800 hover:bg-amber-100 border-0">
-                        Partially Paid
-                    </Badge>
-                );
-            default:
-                return (
-                    <Badge className="bg-rose-100 text-rose-800 hover:bg-rose-100 border-0">
-                        Unpaid
-                    </Badge>
-                );
-        }
-    };
+    const getStatusBadge = (status) => <StatusBadge status={status || 'unpaid'} />;
 
-    const months = [
-        'January', 'February', 'March', 'April', 'May', 'June',
-        'July', 'August', 'September', 'October', 'November', 'December'
-    ];
+    const months = MONTHS;
 
     const hasFilters = Boolean(filters.search || filters.school_class_id || filters.status || filters.month);
 
@@ -161,6 +168,7 @@ export default function Index({ invoices, classes = [], filters = {} }) {
                         <option value="unpaid">Unpaid</option>
                         <option value="partially_paid">Partially Paid</option>
                         <option value="paid">Paid</option>
+                        <option value="cancelled">Cancelled</option>
                     </select>
 
                     <select
@@ -219,17 +227,27 @@ export default function Index({ invoices, classes = [], filters = {} }) {
                                                 </td>
                                                 <td className="px-6 py-4 text-muted-foreground text-xs">{inv.month}</td>
                                                 <td className="px-6 py-4 font-semibold text-foreground font-mono text-xs">
-                                                    ${Number(inv.total_amount).toFixed(2)}
+                                                    <Money value={inv.total_amount} />
                                                 </td>
                                                 <td className="px-6 py-4 text-emerald-600 dark:text-emerald-400 font-semibold font-mono text-xs">
-                                                    ${Number(inv.paid_amount || 0).toFixed(2)}
+                                                    <Money value={inv.paid_amount || 0} />
                                                 </td>
                                                 <td className="px-6 py-4">
-                                                    {getStatusBadge(inv.status)}
+                                                    {inv.deleted_at ? (
+                                                        <div className="space-y-0.5">
+                                                            <StatusBadge status="cancelled" />
+                                                            <p className="text-[10px] text-muted-foreground max-w-48 truncate" title={inv.cancel_reason || ''}>
+                                                                {inv.cancel_reason}
+                                                                {inv.canceller?.name ? ` · ${inv.canceller.name}` : ''}
+                                                            </p>
+                                                        </div>
+                                                    ) : (
+                                                        getStatusBadge(inv.status)
+                                                    )}
                                                 </td>
                                                 <td className="px-6 py-4 text-right whitespace-nowrap">
                                                     <div className="flex items-center justify-end gap-1.5">
-                                                        {inv.status !== 'paid' && Number(inv.due_amount || 0) > 0 && (
+                                                        {!inv.deleted_at && inv.status !== 'paid' && Number(inv.due_amount || 0) > 0 && (
                                                             <Button
                                                                 type="button"
                                                                 variant="outline"
@@ -289,7 +307,7 @@ export default function Index({ invoices, classes = [], filters = {} }) {
                 {isGenerateModalOpen && (
                     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
                         <div className="bg-card text-card-foreground rounded-sm shadow-xl max-w-md w-full p-6 space-y-4 border border-border">
-                            <h2 className="text-lg font-bold text-foreground">Generate Bulk Invoices</h2>
+                            <h2 className="text-lg font-bold text-foreground">Generate Invoices</h2>
                             <form onSubmit={handleGenerate} className="space-y-4">
                                 <div>
                                     <Label className="text-xs font-bold text-muted-foreground uppercase">Target Class *</Label>
@@ -307,6 +325,24 @@ export default function Index({ invoices, classes = [], filters = {} }) {
                                 </div>
 
                                 <div>
+                                    <Label className="text-xs font-bold text-muted-foreground uppercase">Student</Label>
+                                    <select
+                                        value={data.student_id}
+                                        onChange={(e) => setData('student_id', e.target.value)}
+                                        disabled={!data.school_class_id}
+                                        className="mt-1 w-full h-10 px-3 py-2 text-sm rounded-xs border border-input bg-background text-foreground dark:bg-card focus:outline-none focus:ring-2 focus:ring-ring disabled:opacity-60"
+                                    >
+                                        <option value="">All active students in the class</option>
+                                        {classStudents.map((st) => (
+                                            <option key={st.id} value={st.id}>
+                                                {st.roll_number ? `${st.roll_number} · ` : ''}{st.name}
+                                            </option>
+                                        ))}
+                                    </select>
+                                    {errors.student_id && <p className="text-xs text-destructive mt-1">{errors.student_id}</p>}
+                                </div>
+
+                                <div>
                                     <Label className="text-xs font-bold text-muted-foreground uppercase">Billing Month</Label>
                                     <select
                                         value={data.month}
@@ -317,6 +353,7 @@ export default function Index({ invoices, classes = [], filters = {} }) {
                                             <option key={m} value={m}>{m}</option>
                                         ))}
                                     </select>
+                                    {errors.month && <p className="text-xs text-destructive mt-1">{errors.month}</p>}
                                 </div>
 
                                 <div className="grid grid-cols-2 gap-3">
@@ -339,6 +376,19 @@ export default function Index({ invoices, classes = [], filters = {} }) {
                                         />
                                     </div>
                                 </div>
+
+                                <label className="flex items-start gap-2 text-xs text-foreground cursor-pointer">
+                                    <input
+                                        type="checkbox"
+                                        className="mt-0.5"
+                                        checked={data.include_year_end_fines}
+                                        onChange={(e) => setData('include_year_end_fines', e.target.checked)}
+                                    />
+                                    <span>
+                                        Also bill year-end fines
+                                        <span className="block text-muted-foreground">Monthly fines are always included. Tick this on the final invoice of the session.</span>
+                                    </span>
+                                </label>
 
                                 <div className="flex justify-end gap-2 pt-3 border-t border-border">
                                     <Button
@@ -373,14 +423,14 @@ export default function Index({ invoices, classes = [], filters = {} }) {
                                     </p>
                                 </div>
                                 <Badge variant="outline" className="font-mono font-bold text-rose-600 dark:text-rose-400">
-                                    Due: ${Number(collectingInvoice.due_amount).toFixed(2)}
+                                    Due: <Money value={collectingInvoice.due_amount} />
                                 </Badge>
                             </div>
 
                             <form onSubmit={handleCollectPaymentSubmit} className="space-y-3.5">
                                 <div>
                                     <label className="block text-xs font-bold text-muted-foreground uppercase mb-1">
-                                        Amount to Collect ($) *
+                                        Amount to Collect *
                                     </label>
                                     <input
                                         type="number"

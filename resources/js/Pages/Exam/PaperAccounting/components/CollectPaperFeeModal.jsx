@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { CheckCircle2, Coins } from 'lucide-react';
+import Money from '@/components/Money';
 
 export default function CollectPaperFeeModal({ isOpen, onClose, paperFee }) {
     if (!paperFee) return null;
@@ -54,7 +55,7 @@ export default function CollectPaperFeeModal({ isOpen, onClose, paperFee }) {
                         </div>
                         <div className="flex justify-between text-sm font-bold pt-1 border-t border-border">
                             <span className="text-foreground">Paper Fee Amount:</span>
-                            <span className="text-emerald-600 font-mono">Rs. {Number(paperFee.amount).toFixed(2)}</span>
+                            <span className="text-emerald-600 font-mono"><Money value={paperFee.amount} /></span>
                         </div>
                     </div>
 

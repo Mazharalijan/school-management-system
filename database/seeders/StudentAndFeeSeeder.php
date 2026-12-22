@@ -111,6 +111,13 @@ class StudentAndFeeSeeder extends Seeder
             }
         }
 
+        $recurringTotal = fn (int $classId, string $session): float => (float) DB::table('fee_structures')
+            ->join('fee_heads', 'fee_heads.id', '=', 'fee_structures.fee_head_id')
+            ->where('fee_structures.school_class_id', $classId)
+            ->where('fee_structures.session_year', $session)
+            ->where('fee_heads.type', 'recurring')
+            ->sum('fee_structures.amount');
+
         // ---------------------------------------------------------------------
         // 3. 100 Authentic Pakistani Students Data
         // ---------------------------------------------------------------------
@@ -357,7 +364,8 @@ class StudentAndFeeSeeder extends Seeder
             // -----------------------------------------------------------------
             // Student Fee Profiles (Current 2026-2027)
             // -----------------------------------------------------------------
-            $baseClassRate = $classTuitionRates[$currentClassId] + 300.00;
+            // A profile's base is the class's whole monthly charge (all recurring heads)
+            $baseClassRate = $recurringTotal($currentClassId, '2026-2027');
             $monthlyDiscount = 0.00;
             $discountReason = null;
 
@@ -399,7 +407,7 @@ class StudentAndFeeSeeder extends Seeder
 
             // Previous session profile for older cohorts
             if ($sId <= 75) {
-                $prevBase = $classTuitionRates[max(1, $currentClassId - 1)];
+                $prevBase = $recurringTotal(max(1, $currentClassId - 1), '2025-2026');
                 $prevDiscount = ($monthlyDiscount > 0) ? round($prevBase * 0.20, 2) : 0.00;
                 $prevNet = $prevBase - $prevDiscount;
 

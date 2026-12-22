@@ -133,6 +133,36 @@ class ExpenseController extends Controller
     }
 
     /**
+     * Rename or (de)activate an expense category.
+     */
+    public function updateCategory(Request $request, ExpenseCategory $category): RedirectResponse
+    {
+        $validated = $request->validate([
+            'name' => ['required', 'string', 'max:255'],
+            'description' => ['nullable', 'string', 'max:500'],
+            'is_active' => ['required', 'boolean'],
+        ]);
+
+        $category->update($validated);
+
+        return back()->with('success', 'Expense category updated.');
+    }
+
+    /**
+     * Delete an unused category. Categories with expenses can only be deactivated.
+     */
+    public function destroyCategory(ExpenseCategory $category): RedirectResponse
+    {
+        if ($category->expenses()->withTrashed()->exists()) {
+            return back()->with('error', 'This category has expenses. Deactivate it instead so its history stays intact.');
+        }
+
+        $category->delete();
+
+        return back()->with('success', 'Expense category deleted.');
+    }
+
+    /**
      * Store a newly created expense category.
      */
     public function storeCategory(StoreExpenseCategoryRequest $request): RedirectResponse

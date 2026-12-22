@@ -3,10 +3,14 @@
 namespace Tests\Feature;
 
 use App\Models\ExamClassPaper;
+use App\Models\ExamPaperSection;
+use App\Models\ExamPaperSectionQuestion;
 use App\Models\ExamSchedule;
 use App\Models\ExamSession;
+use App\Models\QuestionBank;
 use App\Models\SchoolClass;
 use App\Models\Subject;
+use App\Models\SystemSetting;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
@@ -68,6 +72,65 @@ class ExamPaperPrintingAndScheduleTest extends TestCase
         $response->assertViewIs('prints.exam-paper-single');
         $response->assertSee('Math Final Exam');
         $response->assertSee('Mathematics');
+    }
+
+    public function test_printed_paper_uses_school_settings_and_renders_rich_text_questions(): void
+    {
+        SystemSetting::create([
+            'school_name' => 'Riverdale Grammar School',
+            'school_tagline' => 'Learning for Life',
+            'current_session_year' => '2026-2027',
+        ]);
+
+        $paper = ExamClassPaper::create([
+            'exam_session_id' => $this->session->id,
+            'school_class_id' => $this->class->id,
+            'subject_id' => $this->subject->id,
+            'paper_title' => 'Math Final Exam',
+            'total_marks' => 100,
+            'duration_minutes' => 180,
+            'print_status' => 'pending',
+        ]);
+
+        $sectionA = ExamPaperSection::create([
+            'exam_class_paper_id' => $paper->id,
+            'section_name' => 'A',
+            'title' => 'Objective',
+            'total_marks' => 10,
+            'total_questions' => 1,
+            'order' => 1,
+        ]);
+
+        $sectionB = ExamPaperSection::create([
+            'exam_class_paper_id' => $paper->id,
+            'section_name' => 'B',
+            'title' => 'Subjective',
+            'total_marks' => 10,
+            'total_questions' => 1,
+            'order' => 2,
+        ]);
+
+        $question = QuestionBank::create([
+            'school_class_id' => $this->class->id,
+            'subject_id' => $this->subject->id,
+            'question_type' => 'short',
+            'question' => '<p>Solve <strong>2 + 2</strong></p><script>alert(1)</script>',
+            'default_marks' => 2,
+        ]);
+
+        ExamPaperSectionQuestion::create(['exam_paper_section_id' => $sectionA->id, 'question_bank_id' => $question->id, 'marks' => 1.5, 'order' => 1]);
+        ExamPaperSectionQuestion::create(['exam_paper_section_id' => $sectionB->id, 'question_bank_id' => $question->id, 'marks' => 5, 'order' => 1]);
+
+        $response = $this->actingAs($this->user)->get(route('exam-class-papers.print-single', $paper->id));
+
+        $response->assertOk();
+        $response->assertSee('Riverdale Grammar School');
+        $response->assertSee('Learning for Life');
+        $response->assertSee('Annual Exam 2026');
+        $response->assertSee('<strong>2 + 2</strong>', false);
+        $response->assertDontSee('<script>alert(1)</script>', false);
+        $response->assertSee('[1.5 Marks]');
+        $response->assertSee('Q2.');
     }
 
     public function test_bulk_print_exam_papers_view_renders_successfully(): void

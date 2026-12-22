@@ -7,6 +7,7 @@ import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import ProfileAvatar from '@/components/ProfileAvatar';
 import { UserCheck, UserRoundX } from 'lucide-react';
+import Money from '@/components/Money';
 
 export default function CollectPaymentModal({ isOpen, onClose, student, unpaidInvoices: rawUnpaidInvoices, onPaymentSuccess }) {
   const [amountPaidInput, setAmountPaidInput] = useState('');
@@ -121,6 +122,10 @@ export default function CollectPaymentModal({ isOpen, onClose, student, unpaidIn
     });
   };
 
+  // Closing without paying must never hand anything to the parent: a click event passed
+  // along here was mistaken for a receipt and opened the receipt modal.
+  const handleCancel = () => onClose(null);
+
   if (!student) return null;
   const classInfo = student.current_enrollment?.school_class;
   const sectionInfo = student.current_enrollment?.section;
@@ -128,7 +133,7 @@ export default function CollectPaymentModal({ isOpen, onClose, student, unpaidIn
   return (
     <Modal
       isOpen={isOpen}
-      onClose={onClose}
+      onClose={handleCancel}
       title={
         <div className="flex justify-between items-center w-full pr-6">
           <span className="text-xl font-bold text-foreground">Collect Fee Payment</span>
@@ -140,7 +145,7 @@ export default function CollectPaymentModal({ isOpen, onClose, student, unpaidIn
       maxWidth="sm:max-w-4xl"
       footer={
         <div className="flex items-center justify-end space-x-2">
-          <Button type="button" variant="ghost" onClick={onClose} disabled={processing}>
+          <Button type="button" variant="ghost" onClick={handleCancel} disabled={processing}>
             <UserRoundX className="h-4 w-4" />
             Cancel
           </Button>
@@ -178,7 +183,7 @@ export default function CollectPaymentModal({ isOpen, onClose, student, unpaidIn
         <div>
           <p className="text-muted-foreground uppercase font-medium">Monthly Tuition Fee</p>
           <p className="font-bold text-foreground text-sm mt-0.5">
-            Rs. {totalMonthlyFee.toLocaleString()}
+            <Money value={totalMonthlyFee} decimals={0} />
           </p>
           <p className="text-[11px] text-muted-foreground">
             {student?.fee_profile?.items?.length > 0 ? `${student.fee_profile.items.length} Fee Items` : 'Standard Profile'}
@@ -188,7 +193,7 @@ export default function CollectPaymentModal({ isOpen, onClose, student, unpaidIn
         <div>
           <p className="text-muted-foreground uppercase font-medium">Previous Dues / Arrears</p>
           <p className="font-bold text-amber-600 dark:text-amber-400 text-sm mt-0.5">
-            Rs. {totalDues.toLocaleString()}
+            <Money value={totalDues} decimals={0} />
           </p>
           <p className="text-[11px] text-amber-600 dark:text-amber-400 font-medium">
             {unpaidInvoices.length > 1 ? `${unpaidInvoices.length - 1} Overdue Voucher(s)` : 'No prior arrears'}
@@ -198,7 +203,7 @@ export default function CollectPaymentModal({ isOpen, onClose, student, unpaidIn
         <div>
           <p className="text-muted-foreground uppercase font-medium">Total Balance Payable</p>
           <p className={`font-bold text-base mt-0.5 ${totalBalanceDue > 0 ? 'text-red-600 dark:text-red-400' : 'text-emerald-600 dark:text-emerald-400'}`}>
-            Rs. {totalBalanceDue.toLocaleString()}
+            <Money value={totalBalanceDue} decimals={0} />
           </p>
           <p className="text-[11px] text-muted-foreground font-medium">
             {totalBalanceDue > 0 ? 'Cumulative Total Due' : 'All Clear / Fully Paid'}
@@ -233,7 +238,7 @@ export default function CollectPaymentModal({ isOpen, onClose, student, unpaidIn
                   onClick={() => handleQuickFill(totalBalanceDue)}
                   className="text-xs border-blue-200 dark:border-blue-800 text-blue-600 dark:text-blue-400 hover:bg-blue-50 dark:hover:bg-blue-950/40"
                 >
-                  Clear Total Balance (Rs. {totalBalanceDue})
+                  Clear Total Balance (<Money value={totalBalanceDue} decimals={0} />)
                 </Button>
                 {unpaidInvoices.length > 0 && (
                   <Button
@@ -243,7 +248,7 @@ export default function CollectPaymentModal({ isOpen, onClose, student, unpaidIn
                     onClick={() => handleQuickFill(unpaidInvoices[0].due_amount)}
                     className="text-xs"
                   >
-                    Oldest Voucher (Rs. {unpaidInvoices[0].due_amount})
+                    Oldest Voucher (<Money value={unpaidInvoices[0].due_amount} decimals={0} />)
                   </Button>
                 )}
               </div>
@@ -345,13 +350,13 @@ export default function CollectPaymentModal({ isOpen, onClose, student, unpaidIn
                       <span className="block text-[10px] text-muted-foreground">{inv.invoice_no}</span>
                     </td>
                     <td className="p-2.5 text-right text-muted-foreground">
-                      Rs. {parseFloat(inv.due_amount).toLocaleString()}
+                      <Money value={inv.due_amount} decimals={0} />
                     </td>
                     <td className="p-2.5 text-right font-bold text-emerald-600 dark:text-emerald-400">
                       {inv.allocated > 0 ? `+Rs. ${inv.allocated.toLocaleString()}` : 'Rs. 0'}
                     </td>
                     <td className="p-2.5 text-right font-semibold text-slate-700">
-                      Rs. {inv.newDue.toLocaleString()}
+                      <Money value={inv.newDue} decimals={0} />
                     </td>
                     <td className="p-2.5 text-center">
                       {inv.newStatus === 'paid' && (

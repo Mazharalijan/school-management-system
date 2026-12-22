@@ -25,6 +25,7 @@ import {
     AlertCircle,
     Info
 } from 'lucide-react';
+import Money from '@/components/Money';
 
 export default function PromotionIndex({
     classes = [],
@@ -499,11 +500,11 @@ export default function PromotionIndex({
                                             <td className="py-3 px-4">
                                                 <div>
                                                     <span className="font-bold text-foreground font-mono text-xs">
-                                                        Rs. {Number(student.current_net_fee || 0).toFixed(2)}/mo
+                                                        <Money value={student.current_net_fee || 0} />/mo
                                                     </span>
                                                     {student.current_discount > 0 && (
                                                         <span className="block text-[10px] text-emerald-600 dark:text-emerald-400 font-medium">
-                                                            -Rs. {Number(student.current_discount).toFixed(2)} ({student.current_discount_reason || 'Concession'})
+                                                            -<Money value={student.current_discount} /> ({student.current_discount_reason || 'Concession'})
                                                         </span>
                                                     )}
                                                 </div>

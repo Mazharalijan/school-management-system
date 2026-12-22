@@ -5,9 +5,12 @@ import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Printer, FileText, Receipt, Building2 } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import PrintableArea from '@/components/print/PrintableArea';
+import { useMoney } from '@/lib/format';
 
 export default function PaperFeeReceiptModal({ isOpen, onClose, paperFee }) {
     const { props } = usePage();
+    const money = useMoney();
     const settings = props.system_settings || {};
     const currency = settings.currency_symbol || 'Rs.';
 
@@ -75,7 +78,7 @@ export default function PaperFeeReceiptModal({ isOpen, onClose, paperFee }) {
                 </div>
 
                 {/* Printable Area */}
-                <div className="my-2">
+                <PrintableArea className="my-2" page={printerType === 'mini' ? '80mm 297mm' : 'A4 portrait'} margin={printerType === 'mini' ? '3mm' : '10mm'}>
                     {/* OPTION 1: MINI POS PRINTER */}
                     {printerType === 'mini' && (
                         <div className="mx-auto w-[80mm] max-w-full font-mono text-[11px] leading-tight text-black bg-white p-3 border border-dashed border-gray-300 print:border-none print:p-0 print:m-0">
@@ -128,14 +131,14 @@ export default function PaperFeeReceiptModal({ isOpen, onClose, paperFee }) {
                                 <div className="text-[10px] font-bold uppercase mb-1">Particulars:</div>
                                 <div className="flex justify-between text-[11px] font-semibold">
                                     <span>{paperFee.notes || 'Term Examination Paper Money'}</span>
-                                    <span>{currency} {Number(paperFee.amount).toFixed(2)}</span>
+                                    <span>{money(paperFee.amount)}</span>
                                 </div>
                             </div>
 
                             <div className="py-2 border-b-2 border-black space-y-1 text-xs">
                                 <div className="flex justify-between font-black text-sm">
                                     <span>TOTAL PAID:</span>
-                                    <span>{currency} {Number(paperFee.paid_amount || paperFee.amount).toFixed(2)}</span>
+                                    <span>{money(paperFee.paid_amount || paperFee.amount)}</span>
                                 </div>
                                 <div className="flex justify-between text-[10px] text-gray-700">
                                     <span>Balance Remaining:</span>
@@ -223,7 +226,7 @@ export default function PaperFeeReceiptModal({ isOpen, onClose, paperFee }) {
                                                 {paperFee.notes || 'Term Examination Question Papers, Composing & Answer Sheets'}
                                             </td>
                                             <td className="p-2.5 text-right font-mono font-bold text-foreground">
-                                                {currency} {Number(paperFee.amount).toLocaleString('en-US', { minimumFractionDigits: 2 })}
+                                                {money(paperFee.amount)}
                                             </td>
                                         </tr>
                                     </tbody>
@@ -231,7 +234,7 @@ export default function PaperFeeReceiptModal({ isOpen, onClose, paperFee }) {
                                         <tr className="text-emerald-600 dark:text-emerald-400">
                                             <td colSpan={2} className="p-2.5 text-right">Net Paid &amp; Cleared:</td>
                                             <td className="p-2.5 text-right font-mono font-black text-sm">
-                                                {currency} {Number(paperFee.paid_amount || paperFee.amount).toLocaleString('en-US', { minimumFractionDigits: 2 })}
+                                                {money(paperFee.paid_amount || paperFee.amount)}
                                             </td>
                                         </tr>
                                     </tfoot>
@@ -250,7 +253,7 @@ export default function PaperFeeReceiptModal({ isOpen, onClose, paperFee }) {
                             </div>
                         </div>
                     )}
-                </div>
+                </PrintableArea>
             </DialogContent>
         </Dialog>
     );

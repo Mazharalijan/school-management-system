@@ -2,6 +2,8 @@
 
 namespace App\Models;
 
+use App\Services\DocumentNumberService;
+use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -31,22 +33,21 @@ class Expense extends Model
         'expense_date' => 'date:Y-m-d',
     ];
 
+    /**
+     * Expense numbers come from the record id (EXP-{expense month}-{id}), so two expenses
+     * saved at the same moment can never collide on the unique column.
+     */
     protected static function booted(): void
     {
         static::creating(function (Expense $expense) {
             if (empty($expense->expense_no)) {
-                $yearMonth = now()->format('Ym');
-                $latest = static::withTrashed()
-                    ->where('expense_no', 'like', "EXP-{$yearMonth}-%")
-                    ->orderByDesc('id')
-                    ->first();
+                $expense->expense_no = DocumentNumberService::placeholder();
+            }
+        });
 
-                $sequence = 1;
-                if ($latest && preg_match('/EXP-\d{6}-(\d{4})/', $latest->expense_no, $matches)) {
-                    $sequence = ((int) $matches[1]) + 1;
-                }
-
-                $expense->expense_no = sprintf('EXP-%s-%04d', $yearMonth, $sequence);
+        static::created(function (Expense $expense) {
+            if (str_starts_with((string) $expense->expense_no, 'TMP-')) {
+                DocumentNumberService::assign($expense, 'expense_no', 'EXP', Carbon::parse($expense->expense_date ?? now())->format('Ym'));
             }
         });
     }

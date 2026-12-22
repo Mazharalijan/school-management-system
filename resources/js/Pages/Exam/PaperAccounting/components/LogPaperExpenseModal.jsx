@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import { useForm } from '@inertiajs/react';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
@@ -6,28 +6,58 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Receipt, FileSpreadsheet } from 'lucide-react';
 
-export default function LogPaperExpenseModal({ isOpen, onClose, activeSessionId, activeSessionTitle }) {
-    const form = useForm({
-        exam_session_id: activeSessionId || '',
-        title: '',
-        category: 'printing',
-        amount: '',
-        expense_date: new Date().toISOString().split('T')[0],
-        vendor_name: '',
-        invoice_bill_no: '',
-        payment_method: 'cash',
-        notes: '',
-    });
+const emptyExpense = (sessionId) => ({
+    exam_session_id: sessionId || '',
+    title: '',
+    category: 'printing',
+    amount: '',
+    expense_date: new Date().toISOString().split('T')[0],
+    vendor_name: '',
+    invoice_bill_no: '',
+    payment_method: 'cash',
+    notes: '',
+});
+
+/**
+ * Log a new paper expense, or correct an existing one when `expense` is passed.
+ */
+export default function LogPaperExpenseModal({ isOpen, onClose, activeSessionId, activeSessionTitle, expense = null }) {
+    const form = useForm(emptyExpense(activeSessionId));
+    const isEditing = Boolean(expense);
+
+    useEffect(() => {
+        if (!isOpen) return;
+        form.clearErrors();
+        form.setData(expense
+            ? {
+                exam_session_id: expense.exam_session_id,
+                title: expense.title || '',
+                category: expense.category || 'printing',
+                amount: expense.amount,
+                expense_date: (expense.expense_date || '').slice(0, 10),
+                vendor_name: expense.vendor_name || '',
+                invoice_bill_no: expense.invoice_bill_no || '',
+                payment_method: expense.payment_method || 'cash',
+                notes: expense.notes || '',
+            }
+            : emptyExpense(activeSessionId));
+    }, [isOpen, expense?.id, activeSessionId]);
 
     const handleSubmit = (e) => {
         e.preventDefault();
-        form.post(route('exam-paper-accounting.expenses.store'), {
+        const options = {
             preserveScroll: true,
             onSuccess: () => {
                 form.reset();
                 onClose();
             },
-        });
+        };
+
+        if (isEditing) {
+            form.put(route('exam-paper-accounting.expenses.update', expense.id), options);
+        } else {
+            form.post(route('exam-paper-accounting.expenses.store'), options);
+        }
     };
 
     return (
@@ -36,7 +66,7 @@ export default function LogPaperExpenseModal({ isOpen, onClose, activeSessionId,
                 <DialogHeader>
                     <DialogTitle className="flex items-center gap-2 text-base font-bold">
                         <Receipt className="w-5 h-5 text-rose-500" />
-                        Log Exam Paper Expenditure
+                        {isEditing ? 'Edit Exam Paper Expense' : 'Log Exam Paper Expenditure'}
                     </DialogTitle>
                 </DialogHeader>
 
@@ -167,7 +197,7 @@ export default function LogPaperExpenseModal({ isOpen, onClose, activeSessionId,
                             Cancel
                         </Button>
                         <Button type="submit" size="sm" disabled={form.processing} className="bg-rose-600 hover:bg-rose-700 text-white">
-                            {form.processing ? 'Saving...' : 'Record Paper Expense'}
+                            {form.processing ? 'Saving...' : isEditing ? 'Save Changes' : 'Record Paper Expense'}
                         </Button>
                     </DialogFooter>
                 </form>

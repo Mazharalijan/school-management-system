@@ -86,10 +86,6 @@ class MarksAndResultService
 
         $students = $studentsQuery->orderBy('roll_number')->get();
 
-        if ($students->isEmpty()) {
-            $students = Student::where('status', 'active')->orderBy('roll_number')->get();
-        }
-
         // 3. Fetch Existing Marks & Exam Results
         $existingMarks = StudentMark::where('exam_session_id', $examSessionId)
             ->where('school_class_id', $schoolClassId)
@@ -101,7 +97,7 @@ class MarksAndResultService
             ->keyBy('student_id');
 
         // 4. Transform into students grid payload
-        $studentsGrid = $students->map(function ($student) use ($existingMarks, $existingResults, $subjectsList) {
+        $studentsGrid = $students->map(function ($student) use ($existingMarks, $existingResults, $subjectsList, $students) {
             $studentMarks = $existingMarks->where('student_id', $student->id);
             $marksMap = [];
             $absentMap = [];
@@ -124,6 +120,10 @@ class MarksAndResultService
                 'name' => $student->full_name,
                 'photo_url' => $student->photo_url,
                 'gender' => $student->gender,
+                'admission_number' => $student->admission_number,
+                'guardian_name' => $student->guardian_name,
+                'date_of_birth' => $student->date_of_birth?->format('Y-m-d'),
+                'total_students' => $students->count(),
                 'section_name' => $student->current_enrollment?->section?->name ?? 'A',
                 'marks' => $marksMap,
                 'absent' => $absentMap,
@@ -164,7 +164,8 @@ class MarksAndResultService
                 foreach ($data['students'] as $studentData) {
                     $studentId = (int) $studentData['student_id'];
 
-                    if (! empty($studentData['teacher_remarks'])) {
+                    // Remarks not sent are kept; an empty value clears them
+                    if (array_key_exists('teacher_remarks', $studentData)) {
                         $teacherRemarks[] = [
                             'student_id' => $studentId,
                             'remarks' => $studentData['teacher_remarks'],
@@ -293,7 +294,6 @@ class MarksAndResultService
                     'percentage' => round($percentage, 2),
                     'grade' => $grade,
                     'status' => $status,
-                    'teacher_remarks' => $remarksMap[$studentId]['remarks'] ?? null,
                 ]);
             }
 
@@ -301,24 +301,36 @@ class MarksAndResultService
             $sortedResults = $resultsData->sortByDesc('total_obtained_marks')->values();
 
             $processedResults = collect();
-            $rank = 1;
+            $previousTotal = null;
+            $position = 0;
 
-            foreach ($sortedResults as $data) {
+            foreach ($sortedResults as $index => $data) {
+                // Equal totals share a position (1, 1, 3)
+                if ($previousTotal === null || abs($data['total_obtained_marks'] - $previousTotal) > 0.001) {
+                    $position = $index + 1;
+                    $previousTotal = $data['total_obtained_marks'];
+                }
+
+                $attributes = [
+                    'total_obtained_marks' => $data['total_obtained_marks'],
+                    'total_max_marks' => $data['total_max_marks'],
+                    'percentage' => $data['percentage'],
+                    'grade' => $data['grade'],
+                    'status' => $data['status'],
+                    'position_in_class' => $position,
+                ];
+
+                if ($remarksMap->has($data['student_id'])) {
+                    $attributes['teacher_remarks'] = $remarksMap[$data['student_id']]['remarks'] ?: null;
+                }
+
                 $result = ExamResult::updateOrCreate(
                     [
                         'exam_session_id' => $examSessionId,
                         'school_class_id' => $schoolClassId,
                         'student_id' => $data['student_id'],
                     ],
-                    [
-                        'total_obtained_marks' => $data['total_obtained_marks'],
-                        'total_max_marks' => $data['total_max_marks'],
-                        'percentage' => $data['percentage'],
-                        'grade' => $data['grade'],
-                        'status' => $data['status'],
-                        'position_in_class' => $rank++,
-                        'teacher_remarks' => $data['teacher_remarks'],
-                    ]
+                    $attributes
                 );
 
                 $processedResults->push($result);

@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import { useForm } from '@inertiajs/react';
 import {
     Dialog,
@@ -12,23 +12,42 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { FolderPlus, Loader2 } from 'lucide-react';
 
-export default function CategoryFormModal({ isOpen, onClose }) {
-    const { data, setData, post, processing, errors, reset, clearErrors } = useForm({
+/**
+ * Create a category, or rename an existing one when `category` is passed (its code is fixed).
+ */
+export default function CategoryFormModal({ isOpen, onClose, category = null }) {
+    const { data, setData, post, put, processing, errors, reset, clearErrors } = useForm({
         name: '',
         code: '',
         description: '',
         is_active: true,
     });
+    const isEditing = Boolean(category);
+
+    useEffect(() => {
+        if (!isOpen) return;
+        clearErrors();
+        setData(category
+            ? { name: category.name, code: category.code, description: category.description || '', is_active: Boolean(category.is_active) }
+            : { name: '', code: '', description: '', is_active: true });
+    }, [isOpen, category?.id]);
 
     const handleSubmit = (e) => {
         e.preventDefault();
-        post(route('expenses.categories.store'), {
+        const options = {
+            preserveScroll: true,
             onSuccess: () => {
                 onClose();
                 reset();
                 clearErrors();
             },
-        });
+        };
+
+        if (isEditing) {
+            put(route('expenses.categories.update', category.id), options);
+        } else {
+            post(route('expenses.categories.store'), options);
+        }
     };
 
     return (
@@ -37,7 +56,7 @@ export default function CategoryFormModal({ isOpen, onClose }) {
                 <DialogHeader>
                     <DialogTitle className="text-base font-bold text-foreground flex items-center gap-2">
                         <FolderPlus className="w-4 h-4 text-primary" />
-                        Create Expense Category
+                        {isEditing ? 'Edit Expense Category' : 'Create Expense Category'}
                     </DialogTitle>
                 </DialogHeader>
 
@@ -53,7 +72,7 @@ export default function CategoryFormModal({ isOpen, onClose }) {
                             value={data.name}
                             onChange={(e) => {
                                 setData('name', e.target.value);
-                                if (!data.code && e.target.value) {
+                                if (!isEditing && !data.code && e.target.value) {
                                     const autoCode = 'EXP-' + e.target.value.replace(/[^A-Za-z0-9]/g, '').substring(0, 6).toUpperCase();
                                     setData('code', autoCode);
                                 }
@@ -74,6 +93,7 @@ export default function CategoryFormModal({ isOpen, onClose }) {
                             placeholder="e.g. EXP-LAB or EXP-EVENT"
                             value={data.code}
                             onChange={(e) => setData('code', e.target.value.toUpperCase())}
+                            disabled={isEditing}
                             className="mt-1 font-mono uppercase text-xs"
                         />
                         {errors.code && <span className="text-xs text-rose-500 mt-0.5">{errors.code}</span>}

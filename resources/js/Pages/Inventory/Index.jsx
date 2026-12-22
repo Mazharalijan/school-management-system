@@ -26,7 +26,10 @@ import {
     AlertTriangle,
     Layers,
     Boxes,
+    Pencil,
+    Trash2,
 } from 'lucide-react';
+import Money from '@/components/Money';
 
 export default function InventoryIndex({ items, categories, staffMembers, filters = {} }) {
     const [searchTerm, setSearchTerm] = useState(filters.search || '');
@@ -37,6 +40,7 @@ export default function InventoryIndex({ items, categories, staffMembers, filter
     const [isAllocateModalOpen, setIsAllocateModalOpen] = useState(false);
     const [isDamageModalOpen, setIsDamageModalOpen] = useState(false);
     const [selectedItem, setSelectedItem] = useState(null);
+    const [editingItem, setEditingItem] = useState(null);
 
     // Form: Create Item
     const addItemForm = useForm({
@@ -49,6 +53,8 @@ export default function InventoryIndex({ items, categories, staffMembers, filter
         total_price: 0,
         purchase_date: new Date().toISOString().split('T')[0],
         notes: '',
+        record_as_expense: true,
+        payment_method: 'cash',
     });
 
     // Form: Allocate Asset
@@ -90,14 +96,49 @@ export default function InventoryIndex({ items, categories, staffMembers, filter
         router.get(route('inventory.index'), {}, { preserveState: true, replace: true });
     };
 
+    const closeItemModal = () => {
+        setIsAddModalOpen(false);
+        setEditingItem(null);
+        addItemForm.reset();
+        addItemForm.clearErrors();
+    };
+
+    const openEditItem = (item) => {
+        setEditingItem(item);
+        addItemForm.clearErrors();
+        addItemForm.setData({
+            category_id: item.category_id ?? '',
+            name: item.name ?? '',
+            asset_code: item.asset_code ?? '',
+            type: item.type ?? 'fixed_asset',
+            quantity: item.quantity ?? 1,
+            unit_price: item.unit_price ?? 0,
+            total_price: item.total_price ?? 0,
+            purchase_date: item.purchase_date ? String(item.purchase_date).slice(0, 10) : '',
+            notes: item.notes ?? '',
+            record_as_expense: false,
+            payment_method: 'cash',
+        });
+        setIsAddModalOpen(true);
+    };
+
+    const handleDeleteItem = (item) => {
+        const message = item.expense_id
+            ? `Delete "${item.name}"? Its purchase expense will be deleted too.`
+            : `Delete "${item.name}"?`;
+        if (confirm(message)) {
+            router.delete(route('inventory.items.destroy', item.id), { preserveScroll: true });
+        }
+    };
+
     const handleAddItemSubmit = (e) => {
         e.preventDefault();
-        addItemForm.post(route('inventory.items.store'), {
-            onSuccess: () => {
-                addItemForm.reset();
-                setIsAddModalOpen(false);
-            },
-        });
+        const options = { preserveScroll: true, onSuccess: closeItemModal };
+        if (editingItem) {
+            addItemForm.put(route('inventory.items.update', editingItem.id), options);
+        } else {
+            addItemForm.post(route('inventory.items.store'), options);
+        }
     };
 
     const handleAllocateSubmit = (e) => {
@@ -231,8 +272,8 @@ export default function InventoryIndex({ items, categories, staffMembers, filter
                                                     <span className="text-muted-foreground"> / {item.quantity}</span>
                                                 </td>
                                                 <td className="p-4 font-mono">
-                                                    <span className="font-bold text-emerald-600 dark:text-emerald-400">Rs. {Number(item.unit_price || 0).toLocaleString()}</span>
-                                                    <span className="text-muted-foreground"> / Rs. {Number(item.total_price || 0).toLocaleString()}</span>
+                                                    <span className="font-bold text-emerald-600 dark:text-emerald-400"><Money value={item.unit_price || 0} decimals={0} /></span>
+                                                    <span className="text-muted-foreground"> / <Money value={item.total_price || 0} decimals={0} /></span>
                                                 </td>
                                                 <td className="p-4">
                                                     <Badge
@@ -258,6 +299,19 @@ export default function InventoryIndex({ items, categories, staffMembers, filter
                                                                 allocateForm.setData('inventory_item_id', item.id);
                                                                 setIsAllocateModalOpen(true);
                                                             }}
+                                                        />
+
+                                                        <TableActionButton
+                                                            title="Edit item"
+                                                            icon={Pencil}
+                                                            onClick={() => openEditItem(item)}
+                                                        />
+
+                                                        <TableActionButton
+                                                            title="Delete item"
+                                                            icon={Trash2}
+                                                            variant="danger"
+                                                            onClick={() => handleDeleteItem(item)}
                                                         />
 
                                                         {/* Report Damage / Loss */}
@@ -304,10 +358,12 @@ export default function InventoryIndex({ items, categories, staffMembers, filter
             </div>
 
             {/* ADD ITEM MODAL */}
-            <Dialog open={isAddModalOpen} onOpenChange={setIsAddModalOpen}>
+            <Dialog open={isAddModalOpen} onOpenChange={(open) => (open ? setIsAddModalOpen(true) : closeItemModal())}>
                 <DialogContent className="sm:max-w-xl max-h-[90vh] overflow-y-auto bg-card text-card-foreground border-border">
                     <DialogHeader>
-                        <DialogTitle className="text-base font-bold text-foreground">Add Inventory Item</DialogTitle>
+                        <DialogTitle className="text-base font-bold text-foreground">
+                            {editingItem ? `Edit ${editingItem.name}` : 'Add Inventory Item'}
+                        </DialogTitle>
                     </DialogHeader>
                     <form onSubmit={handleAddItemSubmit} className="space-y-3 pt-2">
                         <div>
@@ -384,8 +440,51 @@ export default function InventoryIndex({ items, categories, staffMembers, filter
                                 />
                             </div>
                         </div>
+                        {editingItem ? (
+                            <p className="bg-muted/40 border border-border rounded-xs p-3 text-xs text-muted-foreground">
+                                {editingItem.expense_id
+                                    ? 'The linked purchase expense is updated to the new total.'
+                                    : 'This item has no purchase expense, so no expense changes.'}
+                            </p>
+                        ) : (
+                        <div className="bg-muted/40 border border-border rounded-xs p-3 space-y-2 text-xs">
+                            <label className="flex items-start gap-2 cursor-pointer">
+                                <input
+                                    type="checkbox"
+                                    className="mt-0.5"
+                                    checked={addItemForm.data.record_as_expense}
+                                    onChange={(e) => addItemForm.setData('record_as_expense', e.target.checked)}
+                                />
+                                <span>
+                                    <span className="font-semibold text-foreground">Record this purchase as an expense</span>
+                                    <span className="block text-muted-foreground">
+                                        Adds <Money value={addItemForm.data.total_price || 0} /> to Expenses under "Inventory &amp; Assets". Untick for items received as donations or already entered as an expense.
+                                    </span>
+                                </span>
+                            </label>
+                            {addItemForm.data.record_as_expense && (
+                                <select
+                                    className="w-full h-9 px-3 text-xs rounded-xs border border-input bg-background text-foreground"
+                                    value={addItemForm.data.payment_method}
+                                    onChange={(e) => addItemForm.setData('payment_method', e.target.value)}
+                                >
+                                    <option value="cash">Paid in cash</option>
+                                    <option value="bank_transfer">Paid by bank transfer</option>
+                                    <option value="cheque">Paid by cheque</option>
+                                    <option value="online">Paid online</option>
+                                </select>
+                            )}
+                        </div>
+                        )}
+                        {Object.keys(addItemForm.errors).length > 0 && (
+                            <div className="text-xs text-destructive space-y-0.5">
+                                {Object.values(addItemForm.errors).map((message) => (
+                                    <p key={message}>{message}</p>
+                                ))}
+                            </div>
+                        )}
                         <DialogFooter className="pt-3 border-t border-border">
-                            <Button type="button" variant="outline" onClick={() => setIsAddModalOpen(false)}>
+                            <Button type="button" variant="outline" onClick={closeItemModal}>
                                 Cancel
                             </Button>
                             <Button type="submit" disabled={addItemForm.processing} className="bg-primary hover:bg-primary/90 text-primary-foreground">

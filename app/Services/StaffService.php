@@ -3,11 +3,9 @@
 namespace App\Services;
 
 use App\Models\Staff;
-use App\Models\User;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Storage;
 
 class StaffService
@@ -62,41 +60,30 @@ class StaffService
     }
 
     /**
-     * Create a new staff member and provision a linked system user account.
+     * Create a new staff member. Staff are records only: the application has a single
+     * administrator account, so no login is created for them.
      */
     public function createStaff(array $data): Staff
     {
         return DB::transaction(function () use ($data) {
-            $userId = null;
-
             if (isset($data['photo']) && $data['photo'] instanceof UploadedFile) {
                 $bgColor = $data['background_color'] ?? null;
                 $data['photo_path'] = $this->imageService->processProfilePhoto($data['photo'], 'staff', 500, $bgColor);
                 unset($data['photo'], $data['background_color']);
             }
 
-            // Provision login account if email is provided
-            if (! empty($data['email'])) {
-                $user = User::create([
-                    'name' => "{$data['first_name']} {$data['last_name']}",
-                    'email' => $data['email'],
-                    'password' => Hash::make($data['password'] ?? 'Password123!'),
-                ]);
-                $userId = $user->id;
-            }
-
             // Generate sequential Employee ID (e.g., EMP-2026-0001)
             $employeeId = $this->generateEmployeeId();
 
             return Staff::create(array_merge($data, [
-                'user_id' => $userId,
+                'user_id' => null,
                 'employee_id' => $employeeId,
             ]));
         });
     }
 
     /**
-     * Update staff record and sync linked user credentials.
+     * Update a staff record.
      */
     public function updateStaff(Staff $staff, array $data): Staff
     {
@@ -116,13 +103,6 @@ class StaffService
             }
 
             $staff->update($data);
-
-            if ($staff->user_id && $staff->user) {
-                $staff->user->update([
-                    'name' => "{$staff->first_name} {$staff->last_name}",
-                    'email' => $data['email'] ?? $staff->user->email,
-                ]);
-            }
 
             return $staff;
         });

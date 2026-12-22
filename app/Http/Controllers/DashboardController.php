@@ -10,6 +10,7 @@ use App\Models\FeePayment;
 use App\Models\SchoolClass;
 use App\Models\Section;
 use App\Models\Staff;
+use App\Models\StaffSalaryAdvance;
 use App\Models\StaffSalarySettlement;
 use App\Models\Student;
 use App\Models\StudentFine;
@@ -87,13 +88,13 @@ class DashboardController extends Controller
 
         // All-Time Summary for persistent KPI context
         $includeFines = (bool) (SystemSetting::first()?->include_fines_in_financial_flow ?? true);
-        $allTimeFeeRevenue = (float) FeePayment::sum('amount_paid');
-        $allTimeFineRevenue = $includeFines ? (float) StudentFine::where('status', 'paid')->sum('paid_amount') : 0.0;
+        $allTimeFeeRevenue = (float) FeePayment::sum('amount_paid') - ($includeFines ? 0.0 : $this->pnlService->invoicedFinesSettled());
+        $allTimeFineRevenue = $includeFines ? (float) StudentFine::where('status', 'paid')->whereNull('fee_invoice_id')->sum('paid_amount') : 0.0;
         $allTimePaperFeeRevenue = (float) ExamPaperFee::where('status', 'paid')->sum('paid_amount');
         $allTimeRevenue = $allTimeFeeRevenue + $allTimeFineRevenue + $allTimePaperFeeRevenue;
 
         $allTimeOperatingExpenses = (float) Expense::where('status', 'paid')->sum('amount');
-        $allTimePayrollExpenses = (float) StaffSalarySettlement::sum('net_paid');
+        $allTimePayrollExpenses = (float) StaffSalarySettlement::sum('net_paid') + (float) StaffSalaryAdvance::sum('amount');
         $allTimePaperExpenses = (float) ExamPaperExpense::sum('amount');
         $allTimeExpenses = $allTimeOperatingExpenses + $allTimePayrollExpenses + $allTimePaperExpenses;
         $allTimeProfitLoss = $allTimeRevenue - $allTimeExpenses;

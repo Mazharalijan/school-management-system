@@ -102,7 +102,7 @@ export default function ExpenseFormModal({
                                 required
                             >
                                 <option value="">-- Select Category --</option>
-                                {categories.map((cat) => (
+                                {categories.filter((cat) => cat.is_active || String(cat.id) === String(data.expense_category_id)).map((cat) => (
                                     <option key={cat.id} value={cat.id}>
                                         {cat.name} ({cat.code})
                                     </option>

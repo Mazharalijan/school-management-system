@@ -6,9 +6,12 @@ import { Badge } from '@/components/ui/badge';
 import ProfileAvatar from '@/components/ProfileAvatar';
 import { Printer, FileText, Receipt, CheckCircle2, Building2 } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import PrintableArea from '@/components/print/PrintableArea';
+import { useMoney } from '@/lib/format';
 
 export default function FineReceiptModal({ isOpen, onClose, fine }) {
     const { props } = usePage();
+    const money = useMoney();
     const settings = props.system_settings || {};
     const currency = settings.currency_symbol || 'Rs.';
 
@@ -85,7 +88,7 @@ export default function FineReceiptModal({ isOpen, onClose, fine }) {
                 </div>
 
                 {/* Printable Content Area */}
-                <div className="my-2">
+                <PrintableArea className="my-2" page={printerType === 'mini' ? '80mm 297mm' : 'A4 portrait'} margin={printerType === 'mini' ? '3mm' : '10mm'}>
                     {/* OPTION 1: MINI POS PRINTER (80mm Thermal Receipt) */}
                     {printerType === 'mini' && (
                         <div className="mx-auto w-[80mm] max-w-full font-mono text-[11px] leading-tight text-black bg-white p-3 border border-dashed border-gray-300 print:border-none print:p-0 print:m-0">
@@ -147,7 +150,7 @@ export default function FineReceiptModal({ isOpen, onClose, fine }) {
                                 <div className="text-[10px] font-bold uppercase mb-1">Fine Particulars:</div>
                                 <div className="flex justify-between text-[11px] font-semibold">
                                     <span>{fineTypeLabels[fine.fine_type] || fine.fine_type}</span>
-                                    <span>{currency} {Number(fine.amount).toFixed(2)}</span>
+                                    <span>{money(fine.amount)}</span>
                                 </div>
                                 <p className="text-[9px] text-gray-700 italic mt-0.5">
                                     Reason: {fine.reason}
@@ -158,7 +161,7 @@ export default function FineReceiptModal({ isOpen, onClose, fine }) {
                             <div className="py-2 border-b-2 border-black space-y-1 text-xs">
                                 <div className="flex justify-between font-black text-sm">
                                     <span>TOTAL PAID:</span>
-                                    <span>{currency} {Number(fine.paid_amount || fine.amount).toFixed(2)}</span>
+                                    <span>{money(fine.paid_amount || fine.amount)}</span>
                                 </div>
                                 <div className="flex justify-between text-[10px] text-gray-700">
                                     <span>Balance Remaining:</span>
@@ -256,7 +259,7 @@ export default function FineReceiptModal({ isOpen, onClose, fine }) {
                                                     {fine.reason}
                                                 </td>
                                                 <td className="p-2.5 text-right font-mono font-bold text-foreground">
-                                                    {currency} {Number(fine.amount).toLocaleString('en-US', { minimumFractionDigits: 2 })}
+                                                    {money(fine.amount)}
                                                 </td>
                                             </tr>
                                         </tbody>
@@ -264,13 +267,13 @@ export default function FineReceiptModal({ isOpen, onClose, fine }) {
                                             <tr>
                                                 <td colSpan={3} className="p-2.5 text-right">Total Fine Amount:</td>
                                                 <td className="p-2.5 text-right font-mono font-bold text-foreground">
-                                                    {currency} {Number(fine.amount).toLocaleString('en-US', { minimumFractionDigits: 2 })}
+                                                    {money(fine.amount)}
                                                 </td>
                                             </tr>
                                             <tr className="text-emerald-600 dark:text-emerald-400">
                                                 <td colSpan={3} className="p-2.5 text-right">Amount Paid:</td>
                                                 <td className="p-2.5 text-right font-mono font-black text-sm">
-                                                    {currency} {Number(fine.paid_amount || fine.amount).toLocaleString('en-US', { minimumFractionDigits: 2 })}
+                                                    {money(fine.paid_amount || fine.amount)}
                                                 </td>
                                             </tr>
                                         </tfoot>
@@ -291,7 +294,7 @@ export default function FineReceiptModal({ isOpen, onClose, fine }) {
                             </div>
                         </div>
                     )}
-                </div>
+                </PrintableArea>
             </DialogContent>
         </Dialog>
     );

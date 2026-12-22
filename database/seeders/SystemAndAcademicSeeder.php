@@ -46,7 +46,7 @@ class SystemAndAcademicSeeder extends Seeder
             'updated_at' => now(),
         ]);
 
-        // 2. Users (Admin + 15 Staff users)
+        // 2. Users (single administrator account; staff have no logins)
         DB::table('users')->updateOrInsert(
             ['email' => 'admin@admin.com'],
             [
@@ -58,20 +58,6 @@ class SystemAndAcademicSeeder extends Seeder
                 'updated_at' => now(),
             ]
         );
-
-        for ($i = 1; $i <= 15; $i++) {
-            DB::table('users')->updateOrInsert(
-                ['email' => "staff{$i}@sms.edu.pk"],
-                [
-                    'name' => 'Staff Member '.$i,
-                    'first_name' => 'Staff',
-                    'last_name' => 'Member '.$i,
-                    'password' => Hash::make('password123'),
-                    'created_at' => now(),
-                    'updated_at' => now(),
-                ]
-            );
-        }
 
         // 3. School Classes (Nursery, Prep, Grade 1 up to Grade 5 = 7 Classes)
         $classes = [

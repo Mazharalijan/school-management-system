@@ -6,11 +6,14 @@ import { Badge } from '@/components/ui/badge';
 import ProfileAvatar from '@/components/ProfileAvatar';
 import { Printer, X, FileText, Receipt, CheckCircle2, Building2 } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import PrintableArea from '@/components/print/PrintableArea';
+import { useMoney } from '@/lib/format';
 
 export default function InvoicePrintModal({ isOpen, onClose, invoice }) {
     const { props } = usePage();
+    const money = useMoney();
     const settings = props.system_settings || {};
-    const currency = settings.currency_symbol || '$';
+    const currency = settings.currency_symbol || 'Rs.';
 
     // Printer Type: 'standard' (A4) or 'mini' (POS 80mm Thermal)
     const [printerType, setPrinterType] = useState('standard');
@@ -118,7 +121,11 @@ export default function InvoicePrintModal({ isOpen, onClose, invoice }) {
                 </div>
 
                 {/* Dynamic Print Preview Area */}
-                <div className="mt-4 flex justify-center">
+                <PrintableArea
+                    className="mt-4 flex justify-center"
+                    page={printerType === 'mini' ? '80mm 297mm' : standardLayout === '3copy' ? 'A4 landscape' : 'A4 portrait'}
+                    margin={printerType === 'mini' ? '3mm' : '10mm'}
+                >
                     {/* OPTION 1: MINI POS (80mm Thermal Receipt Printer) */}
                     {printerType === 'mini' ? (
                         <div
@@ -188,13 +195,13 @@ export default function InvoicePrintModal({ isOpen, onClose, invoice }) {
                                         items.map((item, idx) => (
                                             <div key={item.id || idx} className="flex justify-between text-[10px] pt-0.5">
                                                 <span className="truncate max-w-[150px]">{item.title}</span>
-                                                <span className="font-semibold">{currency}{Number(item.amount).toFixed(2)}</span>
+                                                <span className="font-semibold">{money(item.amount)}</span>
                                             </div>
                                         ))
                                     ) : (
                                         <div className="flex justify-between text-[10px]">
                                             <span>Monthly Tuition Fee</span>
-                                            <span className="font-semibold">{currency}{Number(invoice.total_amount).toFixed(2)}</span>
+                                            <span className="font-semibold">{money(invoice.total_amount)}</span>
                                         </div>
                                     )}
                                 </div>
@@ -204,32 +211,38 @@ export default function InvoicePrintModal({ isOpen, onClose, invoice }) {
                             <div className="py-2 border-b border-dashed border-gray-400 space-y-1 text-[10px]">
                                 <div className="flex justify-between">
                                     <span>Subtotal:</span>
-                                    <span>{currency}{Number(invoice.subtotal || invoice.total_amount).toFixed(2)}</span>
+                                    <span>{money(invoice.subtotal || invoice.total_amount)}</span>
                                 </div>
-                                {Number(invoice.previous_arrears) > 0 && (
-                                    <div className="flex justify-between">
-                                        <span>Previous Arrears:</span>
-                                        <span>{currency}{Number(invoice.previous_arrears).toFixed(2)}</span>
-                                    </div>
-                                )}
                                 {Number(invoice.discount) > 0 && (
                                     <div className="flex justify-between text-gray-700">
                                         <span>Discount:</span>
-                                        <span>-{currency}{Number(invoice.discount).toFixed(2)}</span>
+                                        <span>-{money(invoice.discount)}</span>
                                     </div>
                                 )}
                                 <div className="flex justify-between font-bold text-[11px] pt-1 border-t border-dotted border-gray-300">
-                                    <span>Total Payable:</span>
-                                    <span>{currency}{Number(invoice.total_amount).toFixed(2)}</span>
+                                    <span>Invoice Total:</span>
+                                    <span>{money(invoice.total_amount)}</span>
                                 </div>
                                 <div className="flex justify-between text-[10px]">
                                     <span>Paid to Date:</span>
-                                    <span className="font-bold">{currency}{Number(invoice.paid_amount || 0).toFixed(2)}</span>
+                                    <span className="font-bold">{money(invoice.paid_amount || 0)}</span>
                                 </div>
                                 <div className="flex justify-between font-extrabold text-[12px] pt-1 border-t border-gray-400">
                                     <span>Balance Due:</span>
-                                    <span>{currency}{Number(invoice.due_amount || 0).toFixed(2)}</span>
+                                    <span>{money(invoice.due_amount || 0)}</span>
                                 </div>
+                                {Number(invoice.other_outstanding) > 0 && (
+                                    <>
+                                        <div className="flex justify-between">
+                                            <span>Previous Unpaid:</span>
+                                            <span>{money(invoice.other_outstanding)}</span>
+                                        </div>
+                                        <div className="flex justify-between font-extrabold text-[12px] pt-1 border-t border-gray-400">
+                                            <span>Payable Now:</span>
+                                            <span>{money(Number(invoice.due_amount || 0) + Number(invoice.other_outstanding))}</span>
+                                        </div>
+                                    </>
+                                )}
                                 <div className="text-center pt-1">
                                     <span className="inline-block px-2 py-0.5 text-[9px] font-bold uppercase border border-black">
                                         STATUS: {invoice.status || 'UNPAID'}
@@ -294,12 +307,12 @@ export default function InvoicePrintModal({ isOpen, onClose, invoice }) {
                                                 {items.map((it, idx) => (
                                                     <div key={it.id || idx} className="flex justify-between text-gray-700">
                                                         <span className="truncate max-w-[110px]">{it.title}</span>
-                                                        <span>{currency}{Number(it.amount).toFixed(2)}</span>
+                                                        <span>{money(it.amount)}</span>
                                                     </div>
                                                 ))}
                                                 <div className="border-t border-gray-200 pt-1 flex justify-between font-bold">
                                                     <span>Total Due:</span>
-                                                    <span>{currency}{Number(invoice.due_amount || invoice.total_amount).toFixed(2)}</span>
+                                                    <span>{money(Number(invoice.due_amount || 0) + Number(invoice.other_outstanding || 0))}</span>
                                                 </div>
                                             </div>
                                         </div>
@@ -394,7 +407,7 @@ export default function InvoicePrintModal({ isOpen, onClose, invoice }) {
                                             <tr key={it.id}>
                                                 <td className="py-2 font-medium text-foreground print:text-black">{it.title}</td>
                                                 <td className="py-2 text-right font-mono font-semibold text-foreground print:text-black">
-                                                    {currency}{Number(it.amount).toFixed(2)}
+                                                    {money(it.amount)}
                                                 </td>
                                             </tr>
                                         ))
@@ -402,7 +415,7 @@ export default function InvoicePrintModal({ isOpen, onClose, invoice }) {
                                         <tr>
                                             <td className="py-2 font-medium">Monthly Tuition Fee</td>
                                             <td className="py-2 text-right font-mono font-semibold">
-                                                {currency}{Number(invoice.total_amount).toFixed(2)}
+                                                {money(invoice.total_amount)}
                                             </td>
                                         </tr>
                                     )}
@@ -413,34 +426,40 @@ export default function InvoicePrintModal({ isOpen, onClose, invoice }) {
                             <div className="border-t border-border print:border-gray-200 pt-4 space-y-1.5 text-xs text-right max-w-xs ml-auto">
                                 <div className="flex justify-between">
                                     <span className="text-muted-foreground print:text-gray-600">Subtotal:</span>
-                                    <span className="font-mono">{currency}{Number(invoice.subtotal || invoice.total_amount).toFixed(2)}</span>
+                                    <span className="font-mono">{money(invoice.subtotal || invoice.total_amount)}</span>
                                 </div>
-                                {Number(invoice.previous_arrears) > 0 && (
-                                    <div className="flex justify-between">
-                                        <span className="text-muted-foreground print:text-gray-600">Arrears:</span>
-                                        <span className="font-mono">{currency}{Number(invoice.previous_arrears).toFixed(2)}</span>
-                                    </div>
-                                )}
                                 {Number(invoice.discount) > 0 && (
                                     <div className="flex justify-between text-muted-foreground">
                                         <span>Discount:</span>
-                                        <span className="font-mono">-{currency}{Number(invoice.discount).toFixed(2)}</span>
+                                        <span className="font-mono">-{money(invoice.discount)}</span>
                                     </div>
                                 )}
                                 <div className="flex justify-between font-bold text-sm border-t border-border print:border-gray-200 pt-1.5">
-                                    <span>Total Payable:</span>
+                                    <span>Invoice Total:</span>
                                     <span className="font-mono text-primary print:text-black">
-                                        {currency}{Number(invoice.total_amount).toFixed(2)}
+                                        {money(invoice.total_amount)}
                                     </span>
                                 </div>
                                 <div className="flex justify-between text-emerald-600 print:text-emerald-700 font-semibold">
                                     <span>Paid to Date:</span>
-                                    <span className="font-mono">{currency}{Number(invoice.paid_amount || 0).toFixed(2)}</span>
+                                    <span className="font-mono">{money(invoice.paid_amount || 0)}</span>
                                 </div>
                                 <div className="flex justify-between font-black text-rose-600 print:text-black text-base border-t border-border print:border-gray-200 pt-1.5">
                                     <span>Net Balance Due:</span>
-                                    <span className="font-mono">{currency}{Number(invoice.due_amount || 0).toFixed(2)}</span>
+                                    <span className="font-mono">{money(invoice.due_amount || 0)}</span>
                                 </div>
+                                {Number(invoice.other_outstanding) > 0 && (
+                                    <>
+                                        <div className="flex justify-between text-muted-foreground print:text-gray-600">
+                                            <span>Previous Unpaid Balance:</span>
+                                            <span className="font-mono">{money(invoice.other_outstanding)}</span>
+                                        </div>
+                                        <div className="flex justify-between font-black text-base border-t-2 border-black pt-1.5">
+                                            <span>Total Payable Now:</span>
+                                            <span className="font-mono">{money(Number(invoice.due_amount || 0) + Number(invoice.other_outstanding))}</span>
+                                        </div>
+                                    </>
+                                )}
                             </div>
 
                             {/* Signatures & Legal */}
@@ -462,7 +481,7 @@ export default function InvoicePrintModal({ isOpen, onClose, invoice }) {
                             </div>
                         </div>
                     )}
-                </div>
+                </PrintableArea>
             </DialogContent>
         </Dialog>
     );

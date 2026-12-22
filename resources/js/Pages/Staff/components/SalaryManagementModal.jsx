@@ -29,10 +29,15 @@ import {
     Calendar,
     UserCheck
 } from 'lucide-react';
+import Money from '@/components/Money';
 
-export default function SalaryManagementModal({ isOpen, onClose, staff }) {
-    if (!staff) return null;
+export default function SalaryManagementModal(props) {
+    if (!props.staff) return null;
 
+    return <SalaryManagementModalBody key={props.staff.id} {...props} />;
+}
+
+function SalaryManagementModalBody({ isOpen, onClose, staff }) {
     const [activeTab, setActiveTab] = useState('monthly-settlement');
     const today = new Date().toISOString().split('T')[0];
     const currentMonthYear = new Date().toISOString().slice(0, 7);
@@ -43,6 +48,7 @@ export default function SalaryManagementModal({ isOpen, onClose, staff }) {
         amount: '',
         issued_date: today,
         reason: '',
+        payment_method: 'cash',
     });
 
     // Form: Salary Settlement
@@ -51,6 +57,7 @@ export default function SalaryManagementModal({ isOpen, onClose, staff }) {
         settlement_type: 'monthly',
         month_year: currentMonthYear,
         payment_date: today,
+        last_working_date: today,
         unpaid_leaves: 0,
         apply_leave_cutoff: false,
         advance_adjusted: 0,
@@ -91,11 +98,12 @@ export default function SalaryManagementModal({ isOpen, onClose, staff }) {
         return advances.slice((advancesPage - 1) * historyPageSize, advancesPage * historyPageSize);
     }, [advances, advancesPage]);
 
-    // Proration & Daily Rate Calculations
-    const now = new Date(settlementForm.data.payment_date || today);
-    const totalDaysInMonth = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
-    const workedDays = settlementForm.data.settlement_type === 'resignation_prorated' 
-        ? Math.min(now.getDate(), totalDaysInMonth) 
+    // Proration & daily rate use the salary month (not the payment date), matching the server
+    const [salaryYear, salaryMonth] = (settlementForm.data.month_year || currentMonthYear).split('-').map(Number);
+    const totalDaysInMonth = new Date(salaryYear, salaryMonth, 0).getDate();
+    const lastWorkingDay = settlementForm.data.last_working_date ? Number(settlementForm.data.last_working_date.slice(8, 10)) : totalDaysInMonth;
+    const workedDays = settlementForm.data.settlement_type === 'resignation_prorated'
+        ? Math.min(lastWorkingDay, totalDaysInMonth)
         : totalDaysInMonth;
 
     const dailyRate = totalDaysInMonth > 0 ? baseSalary / totalDaysInMonth : 0;
@@ -186,13 +194,13 @@ export default function SalaryManagementModal({ isOpen, onClose, staff }) {
                     <div>
                         <span className="text-muted-foreground block font-medium">Base Monthly Salary</span>
                         <span className="font-bold text-foreground text-sm font-mono">
-                            PKR {baseSalary.toLocaleString(undefined, { minimumFractionDigits: 2 })}
+                            <Money value={baseSalary} />
                         </span>
                     </div>
                     <div>
                         <span className="text-muted-foreground block font-medium">Outstanding Advance Debt</span>
                         <span className={`font-bold text-sm font-mono ${pendingAdvances > 0 ? 'text-amber-600 dark:text-amber-400' : 'text-foreground'}`}>
-                            PKR {pendingAdvances.toLocaleString(undefined, { minimumFractionDigits: 2 })}
+                            <Money value={pendingAdvances} />
                         </span>
                     </div>
                     <div>
@@ -251,6 +259,9 @@ export default function SalaryManagementModal({ isOpen, onClose, staff }) {
                                         onChange={(e) => settlementForm.setData('month_year', e.target.value)}
                                         required
                                     />
+                                    {settlementForm.errors.month_year && (
+                                        <span className="text-xs text-destructive">{settlementForm.errors.month_year}</span>
+                                    )}
                                 </div>
                                 <div>
                                     <Label className="text-xs font-bold text-foreground">Disbursement Date *</Label>
@@ -268,8 +279,26 @@ export default function SalaryManagementModal({ isOpen, onClose, staff }) {
                                 <div className="bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 text-amber-900 dark:text-amber-200 text-xs p-2.5 rounded flex items-center gap-2">
                                     <ShieldAlert className="h-4 w-4 shrink-0" />
                                     <span>
-                                        Prorating salary for <strong>{workedDays}</strong> out of <strong>{totalDaysInMonth}</strong> days up to selected date. Staff status will automatically become <strong>Resigned</strong> upon settlement.
+                                        Prorating salary for <strong>{workedDays}</strong> out of <strong>{totalDaysInMonth}</strong> days up to the last working day. Staff status becomes <strong>Resigned</strong>, and any advance the final pay can't recover is written off.
                                     </span>
+                                </div>
+                            )}
+
+                            {settlementForm.data.settlement_type === 'resignation_prorated' && (
+                                <div className="max-w-xs">
+                                    <Label className="text-xs font-bold text-foreground">Last Working Day *</Label>
+                                    <Input
+                                        type="date"
+                                        className="h-9 text-xs"
+                                        min={`${settlementForm.data.month_year}-01`}
+                                        max={`${settlementForm.data.month_year}-${String(totalDaysInMonth).padStart(2, '0')}`}
+                                        value={settlementForm.data.last_working_date}
+                                        onChange={(e) => settlementForm.setData('last_working_date', e.target.value)}
+                                        required
+                                    />
+                                    {settlementForm.errors.last_working_date && (
+                                        <span className="text-xs text-destructive">{settlementForm.errors.last_working_date}</span>
+                                    )}
                                 </div>
                             )}
 
@@ -304,7 +333,7 @@ export default function SalaryManagementModal({ isOpen, onClose, staff }) {
                                         <div>
                                             <Label className="text-[11px] text-muted-foreground">Cutoff Amount Deducted</Label>
                                             <div className="h-8 px-3 flex items-center bg-background border border-border rounded-xs text-red-600 dark:text-red-400 font-bold font-mono">
-                                                - PKR {leaveCutoffAmount.toFixed(2)}
+                                                - <Money value={leaveCutoffAmount} />
                                             </div>
                                         </div>
                                     </div>
@@ -319,7 +348,7 @@ export default function SalaryManagementModal({ isOpen, onClose, staff }) {
                                             Salary Advance Adjustment & Installments
                                         </span>
                                         <span className="text-amber-700 dark:text-amber-400 text-[11px]">
-                                            Outstanding Advance: <strong>PKR {pendingAdvances.toLocaleString(undefined, { minimumFractionDigits: 2 })}</strong>
+                                            Outstanding Advance: <strong><Money value={pendingAdvances} /></strong>
                                         </span>
                                     </div>
                                     {pendingAdvances > 0 ? (
@@ -358,7 +387,7 @@ export default function SalaryManagementModal({ isOpen, onClose, staff }) {
                                                 <div className="ml-2">
                                                     <span className="font-bold block text-xs">Deduct in One Salary (Full)</span>
                                                     <span className="text-[10px] text-muted-foreground block">
-                                                        Deduct entire PKR {maxAllowableDeduction.toFixed(2)} now
+                                                        Deduct entire <Money value={maxAllowableDeduction} /> now
                                                     </span>
                                                 </div>
                                             </label>
@@ -417,7 +446,7 @@ export default function SalaryManagementModal({ isOpen, onClose, staff }) {
                                                         Installment Amount to Deduct (PKR) *
                                                     </Label>
                                                     <span className="text-[11px] text-muted-foreground">
-                                                        Max deduction allowed: <strong>PKR {maxAllowableDeduction.toFixed(2)}</strong>
+                                                        Max deduction allowed: <strong><Money value={maxAllowableDeduction} /></strong>
                                                     </span>
                                                 </div>
                                                 <div className="flex items-center gap-2">
@@ -438,7 +467,7 @@ export default function SalaryManagementModal({ isOpen, onClose, staff }) {
                                                         onClick={() => setCustomDeduction((maxAllowableDeduction / 2).toFixed(0))}
                                                         className="h-9 text-xs shrink-0"
                                                     >
-                                                        50% (PKR {(maxAllowableDeduction / 2).toFixed(0)})
+                                                        50% (<Money value={(maxAllowableDeduction / 2)} decimals={0} />)
                                                     </Button>
                                                     <Button
                                                         type="button"
@@ -471,25 +500,25 @@ export default function SalaryManagementModal({ isOpen, onClose, staff }) {
                                 <div>
                                     <span className="text-slate-400 block text-[11px]">Gross Payable</span>
                                     <span className="font-bold text-slate-100 font-mono text-sm">
-                                        PKR {grossPayable.toFixed(2)}
+                                        <Money value={grossPayable} />
                                     </span>
                                 </div>
                                 <div>
                                     <span className="text-amber-400 block text-[11px]">Advance Deducted</span>
                                     <span className="font-bold text-amber-300 font-mono text-sm">
-                                        - PKR {advanceAdjusted.toFixed(2)}
+                                        - <Money value={advanceAdjusted} />
                                     </span>
                                 </div>
                                 <div>
                                     <span className="text-emerald-400 font-bold block text-[11px]">Net Salary Disbursed</span>
                                     <span className="font-black text-emerald-300 font-mono text-base">
-                                        PKR {netPayable.toFixed(2)}
+                                        <Money value={netPayable} />
                                     </span>
                                 </div>
                                 <div>
                                     <span className="text-slate-400 block text-[11px]">Remaining Advance Debt</span>
                                     <span className="font-bold text-slate-300 font-mono text-sm">
-                                        PKR {remainingAdvanceAfter.toFixed(2)}
+                                        <Money value={remainingAdvanceAfter} />
                                     </span>
                                 </div>
                             </div>
@@ -506,6 +535,7 @@ export default function SalaryManagementModal({ isOpen, onClose, staff }) {
                                         <option value="cash">Cash in Hand</option>
                                         <option value="bank_transfer">Direct Bank Transfer</option>
                                         <option value="cheque">Bank Cheque</option>
+                                        <option value="online">Online / Digital</option>
                                     </select>
                                 </div>
                                 <div>
@@ -579,6 +609,23 @@ export default function SalaryManagementModal({ isOpen, onClose, staff }) {
                             </div>
 
                             <div>
+                                <Label className="text-xs font-bold text-foreground">Payment Method *</Label>
+                                <select
+                                    className="w-full h-9 px-3 text-xs rounded border border-input bg-background text-foreground focus:ring-1 focus:ring-ring"
+                                    value={advanceForm.data.payment_method}
+                                    onChange={(e) => advanceForm.setData('payment_method', e.target.value)}
+                                >
+                                    <option value="cash">Cash</option>
+                                    <option value="bank_transfer">Direct Bank Transfer</option>
+                                    <option value="cheque">Bank Cheque</option>
+                                    <option value="online">Online / Digital</option>
+                                </select>
+                                {advanceForm.errors.staff_id && (
+                                    <span className="text-xs text-destructive">{advanceForm.errors.staff_id}</span>
+                                )}
+                            </div>
+
+                            <div>
                                 <Label className="text-xs font-bold text-foreground">Reason / Description</Label>
                                 <Input
                                     className="h-9 text-xs"
@@ -591,10 +638,13 @@ export default function SalaryManagementModal({ isOpen, onClose, staff }) {
                             {advanceForm.data.amount > 0 && (
                                 <div className="bg-muted/40 border border-border p-3 rounded-xs text-xs space-y-1">
                                     <span className="text-muted-foreground block">
-                                        Current Pending Advance: <strong>PKR {pendingAdvances.toLocaleString()}</strong>
+                                        Current Pending Advance: <strong><Money value={pendingAdvances} decimals={0} /></strong>
                                     </span>
                                     <span className="text-amber-600 dark:text-amber-400 font-bold block">
-                                        Total Advance Debt After This Issue: PKR {(pendingAdvances + (parseFloat(advanceForm.data.amount) || 0)).toLocaleString()}
+                                        Total Advance Debt After This Issue: <Money value={pendingAdvances + (parseFloat(advanceForm.data.amount) || 0)} decimals={0} />
+                                    </span>
+                                    <span className="text-muted-foreground block">
+                                        Limit: one month's salary (<Money value={baseSalary} decimals={0} />)
                                     </span>
                                 </div>
                             )}
@@ -639,7 +689,7 @@ export default function SalaryManagementModal({ isOpen, onClose, staff }) {
                                                     </td>
                                                     <td className="p-2.5">{item.payment_date}</td>
                                                     <td className="p-2.5 font-mono">
-                                                        PKR {parseFloat(item.gross_payable || 0).toLocaleString(undefined, { minimumFractionDigits: 2 })}
+                                                        <Money value={parseFloat(item.gross_payable || 0)} />
                                                     </td>
                                                     <td className="p-2.5 font-mono text-amber-600 dark:text-amber-400 font-semibold">
                                                         {parseFloat(item.advance_adjusted || 0) > 0 ? (
@@ -649,7 +699,7 @@ export default function SalaryManagementModal({ isOpen, onClose, staff }) {
                                                         )}
                                                     </td>
                                                     <td className="p-2.5 font-mono font-bold text-emerald-600 dark:text-emerald-400">
-                                                        PKR {parseFloat(item.net_paid || 0).toLocaleString(undefined, { minimumFractionDigits: 2 })}
+                                                        <Money value={parseFloat(item.net_paid || 0)} />
                                                     </td>
                                                     <td className="p-2.5 capitalize">
                                                         <Badge variant="outline" className="text-[10px]">
@@ -709,13 +759,13 @@ export default function SalaryManagementModal({ isOpen, onClose, staff }) {
                                                     <tr key={adv.id} className="hover:bg-muted/50 transition-colors">
                                                         <td className="p-2.5 font-mono">{adv.issued_date}</td>
                                                         <td className="p-2.5 font-mono font-bold text-foreground">
-                                                            PKR {total.toLocaleString(undefined, { minimumFractionDigits: 2 })}
+                                                            <Money value={total} />
                                                         </td>
                                                         <td className="p-2.5 font-mono text-emerald-600 dark:text-emerald-400 font-semibold">
-                                                            PKR {adjusted.toLocaleString(undefined, { minimumFractionDigits: 2 })}
+                                                            <Money value={adjusted} />
                                                         </td>
                                                         <td className="p-2.5 font-mono font-bold text-amber-600 dark:text-amber-400">
-                                                            PKR {remaining.toLocaleString(undefined, { minimumFractionDigits: 2 })}
+                                                            <Money value={remaining} />
                                                         </td>
                                                         <td className="p-2.5">
                                                             {adv.status === 'adjusted' ? (
@@ -784,10 +834,10 @@ export default function SalaryManagementModal({ isOpen, onClose, staff }) {
                                                         </Badge>
                                                     </td>
                                                     <td className="p-2.5 text-right font-mono font-bold text-foreground">
-                                                        PKR {parseFloat(leg.amount || 0).toLocaleString(undefined, { minimumFractionDigits: 2 })}
+                                                        <Money value={parseFloat(leg.amount || 0)} />
                                                     </td>
                                                     <td className="p-2.5 text-right font-mono font-bold text-foreground">
-                                                        PKR {parseFloat(leg.balance || 0).toLocaleString(undefined, { minimumFractionDigits: 2 })}
+                                                        <Money value={parseFloat(leg.balance || 0)} />
                                                     </td>
                                                 </tr>
                                             ))

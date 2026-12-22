@@ -2,20 +2,29 @@
 
 namespace App\Services\Accounting;
 
+use App\Models\ExamPaperExpense;
+use App\Models\ExamPaperFee;
 use App\Models\Expense;
 use App\Models\ExpenseCategory;
 use App\Models\FeePayment;
 use App\Models\StaffSalaryAdvance;
 use App\Models\StaffSalarySettlement;
+use App\Models\StudentFine;
+use App\Models\SystemSetting;
 use Carbon\Carbon;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator as LengthAwarePaginatorContract;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Illuminate\Pagination\LengthAwarePaginator;
 
 class ExpenseService
 {
     /**
-     * Get unified financial transactions ledger combining Fee Collections (Inflow),
-     * Operating Expenses (Outflow), Staff Payroll (Outflow), and Salary Advances (Outflow).
+     * Unified cash ledger built from the same sources and rules as the P&L: fee receipts,
+     * standalone fine collections (when fines are part of the financial flow), exam paper
+     * fees, operating expenses, exam paper expenses, salary settlements and advances.
+     * Expenses that are not yet paid, voided fee receipts and reversed salary payments are
+     * listed but excluded from the totals, as in the P&L.
      *
      * @param  array<string, mixed>  $filters
      * @return array{paginator: LengthAwarePaginatorContract, summary: array<string, mixed>}
@@ -23,81 +32,184 @@ class ExpenseService
     public function getFinancialLedger(array $filters = [], int $perPage = 15): array
     {
         $startDate = ! empty($filters['start_date']) ? $filters['start_date'] : null;
-        $endDate = ! empty($filters['end_date']) ? $filters['end_date'] : null;
+        $endDate = ! empty($filters['end_date']) ? Carbon::parse($filters['end_date'])->endOfDay()->format('Y-m-d H:i:s') : null;
         $search = ! empty($filters['search']) ? trim($filters['search']) : null;
-        $type = ! empty($filters['type']) ? $filters['type'] : 'all'; // 'all' | 'incoming' | 'outgoing' | 'operating' | 'payroll'
+        $type = ! empty($filters['type']) ? $filters['type'] : 'all'; // all | incoming | outgoing | operating | payroll | exam_papers
         $categoryId = ! empty($filters['category_id']) ? $filters['category_id'] : null;
         $paymentMethod = ! empty($filters['payment_method']) ? $filters['payment_method'] : null;
+        $includeFines = (bool) (SystemSetting::first()?->include_fines_in_financial_flow ?? true);
 
-        $records = [];
+        $wants = fn (array $types): bool => in_array($type, ['all', ...$types], true);
+        $inPeriod = fn (string $column) => fn ($q) => $q->whereBetween($column, [$startDate, $endDate]);
+        $hasPeriod = $startDate && $endDate;
+        $studentSearch = fn ($q) => $q->where('first_name', 'like', "%{$search}%")
+            ->orWhere('last_name', 'like', "%{$search}%")
+            ->orWhere('admission_number', 'like', "%{$search}%");
+        $staffSearch = fn ($q) => $q->where('first_name', 'like', "%{$search}%")
+            ->orWhere('last_name', 'like', "%{$search}%")
+            ->orWhere('employee_id', 'like', "%{$search}%");
+        $dateOf = fn ($value): ?string => $value ? Carbon::parse($value)->format('Y-m-d') : null;
 
-        // 1. Inflow: Student Fee Collections
-        if (($type === 'all' || $type === 'incoming') && empty($categoryId)) {
-            $feeQuery = FeePayment::with(['student.current_enrollment.school_class', 'receiver'])
-                ->when($startDate && $endDate, fn ($q) => $q->whereBetween('payment_date', [$startDate, $endDate]))
-                ->when(! empty($paymentMethod), fn ($q) => $q->where('payment_method', $paymentMethod))
-                ->when(! empty($search), function ($q) use ($search) {
-                    $q->where(function ($sub) use ($search) {
-                        $sub->where('receipt_no', 'like', "%{$search}%")
-                            ->orWhere('transaction_reference', 'like', "%{$search}%")
-                            ->orWhere('note', 'like', "%{$search}%")
-                            ->orWhereHas('student', function ($sq) use ($search) {
-                                $sq->where('first_name', 'like', "%{$search}%")
-                                    ->orWhere('last_name', 'like', "%{$search}%")
-                                    ->orWhere('admission_number', 'like', "%{$search}%");
-                            });
-                    });
-                });
+        $row = function (array $attributes) {
+            $amount = (float) $attributes['amount'];
+            $counts = $attributes['counts_in_totals'] ?? true;
 
-            foreach ($feeQuery->get() as $fee) {
-                $student = $fee->student;
-                $className = $student?->current_enrollment?->school_class?->name;
+            return array_merge([
+                'counts_in_totals' => $counts,
+                'can_edit' => false,
+                'can_reverse' => false,
+                'reference_no' => null,
+                'notes' => null,
+                'party_subtitle' => null,
+            ], $attributes, [
+                'amount' => $amount,
+                'signed_amount' => $attributes['direction'] === 'in' ? $amount : -$amount,
+            ]);
+        };
 
-                $records[] = [
-                    'id' => 'fee_'.$fee->id,
-                    'source_id' => $fee->id,
-                    'source_type' => 'fee_payment',
-                    'voucher_no' => $fee->receipt_no,
-                    'direction' => 'in',
-                    'type_label' => 'Fee Receipt',
-                    'title' => 'Fee Collection: '.($student ? $student->full_name.($className ? " ({$className})" : '') : 'Student Fee'),
-                    'category' => [
-                        'id' => 'fee_collection',
-                        'name' => 'Fee Collection',
-                        'badge_color' => 'emerald',
-                    ],
-                    'party' => $student ? $student->full_name : 'Student',
-                    'party_subtitle' => $student ? 'Adm: '.$student->admission_number.($className ? ' • '.$className : '') : null,
-                    'date' => $fee->payment_date ? Carbon::parse($fee->payment_date)->format('Y-m-d') : null,
-                    'payment_method' => $fee->payment_method ?? 'cash',
-                    'reference_no' => $fee->transaction_reference,
-                    'notes' => $fee->note,
-                    'amount' => (float) $fee->amount_paid,
-                    'signed_amount' => (float) $fee->amount_paid,
-                    'recorded_by' => $fee->receiver?->name ?? 'Accounts Admin',
-                    'can_edit' => false,
-                ];
-            }
+        $voidNote = fn ($model): string => 'Voided: '.($model->void_reason ?: 'no reason recorded')
+            .($model->voider?->name ? ' (by '.$model->voider->name.')' : '');
+
+        $withoutCategory = empty($categoryId);
+
+        /**
+         * Each source lists its records cheaply first (for sorting and totals); related
+         * models are loaded and rows built only for the page that is shown.
+         *
+         * @var array<string, array{prefix: string, query: Builder, relations: array<int, string>, date: string, amount: string, direction: string, counts: \Closure, build: \Closure}> $sources
+         */
+        $sources = [];
+
+        // Inflow: fee receipts. Voided receipts stay listed for the audit trail, outside the totals.
+        if ($wants(['incoming']) && $withoutCategory) {
+            $sources['fee_payment'] = [
+                'prefix' => 'fee_',
+                'query' => FeePayment::withTrashed()
+                    ->when($hasPeriod, $inPeriod('payment_date'))
+                    ->when($paymentMethod, fn ($q) => $q->where('payment_method', $paymentMethod))
+                    ->when($search, fn ($q) => $q->where(fn ($sub) => $sub->where('receipt_no', 'like', "%{$search}%")
+                        ->orWhere('transaction_reference', 'like', "%{$search}%")
+                        ->orWhere('note', 'like', "%{$search}%")
+                        ->orWhereHas('student', $studentSearch))),
+                'relations' => ['student.current_enrollment.school_class', 'receiver', 'voider'],
+                'date' => 'payment_date',
+                'amount' => 'amount_paid',
+                'direction' => 'in',
+                'counts' => fn (FeePayment $fee) => ! $fee->trashed(),
+                'build' => function (FeePayment $fee) use ($row, $dateOf, $voidNote) {
+                    $student = $fee->student;
+                    $className = $student?->current_enrollment?->school_class?->name;
+                    $voided = $fee->trashed();
+
+                    return $row(array_merge([
+                        'id' => 'fee_'.$fee->id,
+                        'source_id' => $fee->id,
+                        'source_type' => 'fee_payment',
+                        'voucher_no' => $fee->receipt_no,
+                        'direction' => 'in',
+                        'type_label' => 'Fee Receipt',
+                        'title' => 'Fee Collection: '.($student ? $student->full_name.($className ? " ({$className})" : '') : 'Student Fee'),
+                        'category' => ['id' => 'fee_collection', 'name' => 'Fee Collection', 'badge_color' => 'emerald'],
+                        'party' => $student?->full_name ?? 'Student',
+                        'party_subtitle' => $student ? 'Adm: '.$student->admission_number.($className ? ' • '.$className : '') : null,
+                        'date' => $dateOf($fee->payment_date),
+                        'payment_method' => $fee->payment_method ?? 'cash',
+                        'reference_no' => $fee->transaction_reference,
+                        'notes' => $voided ? $voidNote($fee) : $fee->note,
+                        'amount' => $fee->amount_paid,
+                        'recorded_by' => $fee->receiver?->name ?? 'Accounts Admin',
+                        'can_reverse' => ! $voided,
+                        'counts_in_totals' => ! $voided,
+                    ], $voided ? ['status' => 'voided'] : []));
+                },
+            ];
         }
 
-        // 2. Outflow: Operating Expenses
-        if ($type === 'all' || $type === 'outgoing' || $type === 'operating') {
-            $expenseQuery = Expense::with(['category', 'creator'])
-                ->when($startDate && $endDate, fn ($q) => $q->whereBetween('expense_date', [$startDate, $endDate]))
-                ->when(! empty($categoryId), fn ($q) => $q->where('expense_category_id', $categoryId))
-                ->when(! empty($paymentMethod), fn ($q) => $q->where('payment_method', $paymentMethod))
-                ->when(! empty($search), function ($q) use ($search) {
-                    $q->where(function ($sub) use ($search) {
-                        $sub->where('title', 'like', "%{$search}%")
-                            ->orWhere('expense_no', 'like', "%{$search}%")
-                            ->orWhere('paid_to', 'like', "%{$search}%")
-                            ->orWhere('reference_no', 'like', "%{$search}%")
-                            ->orWhere('notes', 'like', "%{$search}%");
-                    });
-                });
+        // Inflow: fines collected on their own (fines on an invoice are inside the fee receipt)
+        if ($includeFines && $wants(['incoming']) && $withoutCategory) {
+            $sources['fine'] = [
+                'prefix' => 'fine_',
+                'query' => StudentFine::where('status', 'paid')
+                    ->whereNull('fee_invoice_id')
+                    ->when($hasPeriod, $inPeriod('paid_date'))
+                    ->when($paymentMethod, fn ($q) => $q->where('payment_method', $paymentMethod))
+                    ->when($search, fn ($q) => $q->where(fn ($sub) => $sub->where('receipt_no', 'like', "%{$search}%")
+                        ->orWhere('reason', 'like', "%{$search}%")
+                        ->orWhereHas('student', $studentSearch))),
+                'relations' => ['student', 'collectedBy'],
+                'date' => 'paid_date',
+                'amount' => 'paid_amount',
+                'direction' => 'in',
+                'counts' => fn () => true,
+                'build' => fn (StudentFine $fine) => $row([
+                    'id' => 'fine_'.$fine->id,
+                    'source_id' => $fine->id,
+                    'source_type' => 'fine',
+                    'voucher_no' => $fine->receipt_no ?? 'FINE-'.$fine->id,
+                    'direction' => 'in',
+                    'type_label' => 'Fine Collection',
+                    'title' => 'Fine: '.$fine->reason,
+                    'category' => ['id' => 'fine_collection', 'name' => 'Student Fines', 'badge_color' => 'amber'],
+                    'party' => $fine->student?->full_name ?? 'Student',
+                    'date' => $dateOf($fine->paid_date),
+                    'payment_method' => $fine->payment_method ?? 'cash',
+                    'amount' => $fine->paid_amount,
+                    'recorded_by' => $fine->collectedBy?->name ?? 'Accounts Admin',
+                ]),
+            ];
+        }
 
-            foreach ($expenseQuery->get() as $exp) {
-                $records[] = [
+        // Inflow: exam paper fees
+        if ($wants(['incoming', 'exam_papers']) && $withoutCategory) {
+            $sources['paper_fee'] = [
+                'prefix' => 'pfee_',
+                'query' => ExamPaperFee::where('status', 'paid')
+                    ->when($hasPeriod, $inPeriod('paid_date'))
+                    ->when($paymentMethod, fn ($q) => $q->where('payment_method', $paymentMethod))
+                    ->when($search, fn ($q) => $q->where(fn ($sub) => $sub->where('receipt_no', 'like', "%{$search}%")
+                        ->orWhereHas('student', $studentSearch))),
+                'relations' => ['student', 'examSession'],
+                'date' => 'paid_date',
+                'amount' => 'paid_amount',
+                'direction' => 'in',
+                'counts' => fn () => true,
+                'build' => fn (ExamPaperFee $paperFee) => $row([
+                    'id' => 'pfee_'.$paperFee->id,
+                    'source_id' => $paperFee->id,
+                    'source_type' => 'paper_fee',
+                    'voucher_no' => $paperFee->receipt_no ?? 'PMR-'.$paperFee->id,
+                    'direction' => 'in',
+                    'type_label' => 'Paper Fee',
+                    'title' => 'Exam Paper Fee'.($paperFee->examSession ? ': '.$paperFee->examSession->title : ''),
+                    'category' => ['id' => 'paper_fee', 'name' => 'Exam Paper Fees', 'badge_color' => 'sky'],
+                    'party' => $paperFee->student?->full_name ?? 'Student',
+                    'date' => $dateOf($paperFee->paid_date),
+                    'payment_method' => $paperFee->payment_method ?? 'cash',
+                    'amount' => $paperFee->paid_amount,
+                    'recorded_by' => 'Exam Office',
+                ]),
+            ];
+        }
+
+        // Outflow: operating expenses (unpaid ones are listed but not totalled)
+        if ($wants(['outgoing', 'operating'])) {
+            $sources['expense'] = [
+                'prefix' => 'exp_',
+                'query' => Expense::query()
+                    ->when($hasPeriod, $inPeriod('expense_date'))
+                    ->when($categoryId, fn ($q) => $q->where('expense_category_id', $categoryId))
+                    ->when($paymentMethod, fn ($q) => $q->where('payment_method', $paymentMethod))
+                    ->when($search, fn ($q) => $q->where(fn ($sub) => $sub->where('title', 'like', "%{$search}%")
+                        ->orWhere('expense_no', 'like', "%{$search}%")
+                        ->orWhere('paid_to', 'like', "%{$search}%")
+                        ->orWhere('reference_no', 'like', "%{$search}%")
+                        ->orWhere('notes', 'like', "%{$search}%"))),
+                'relations' => ['category', 'creator'],
+                'date' => 'expense_date',
+                'amount' => 'amount',
+                'direction' => 'out',
+                'counts' => fn (Expense $exp) => $exp->status === 'paid',
+                'build' => fn (Expense $exp) => $row([
                     'id' => 'exp_'.$exp->id,
                     'source_id' => $exp->id,
                     'source_type' => 'expense',
@@ -105,19 +217,16 @@ class ExpenseService
                     'direction' => 'out',
                     'type_label' => 'Operating Expense',
                     'title' => $exp->title,
-                    'category' => [
-                        'id' => $exp->expense_category_id,
-                        'name' => $exp->category?->name ?? 'General Expense',
-                        'badge_color' => 'rose',
-                    ],
+                    'category' => ['id' => $exp->expense_category_id, 'name' => $exp->category?->name ?? 'General Expense', 'badge_color' => 'rose'],
                     'party' => $exp->paid_to ?: 'Vendor / Payee',
                     'party_subtitle' => $exp->reference_no ? 'Ref: '.$exp->reference_no : null,
-                    'date' => $exp->expense_date ? Carbon::parse($exp->expense_date)->format('Y-m-d') : null,
+                    'date' => $dateOf($exp->expense_date),
                     'payment_method' => $exp->payment_method ?? 'cash',
                     'reference_no' => $exp->reference_no,
                     'notes' => $exp->notes,
-                    'amount' => (float) $exp->amount,
-                    'signed_amount' => -((float) $exp->amount),
+                    'amount' => $exp->amount,
+                    'status' => $exp->status,
+                    'counts_in_totals' => $exp->status === 'paid',
                     'recorded_by' => $exp->creator?->name ?? 'Finance Admin',
                     'can_edit' => true,
                     'raw' => [
@@ -126,131 +235,170 @@ class ExpenseService
                         'expense_category_id' => $exp->expense_category_id,
                         'title' => $exp->title,
                         'amount' => $exp->amount,
-                        'expense_date' => $exp->expense_date ? Carbon::parse($exp->expense_date)->format('Y-m-d') : null,
+                        'expense_date' => $dateOf($exp->expense_date),
                         'payment_method' => $exp->payment_method,
                         'reference_no' => $exp->reference_no,
                         'paid_to' => $exp->paid_to,
                         'notes' => $exp->notes,
                         'status' => $exp->status,
                     ],
-                ];
-            }
+                ]),
+            ];
         }
 
-        // 3. Outflow: Staff Payroll Settlements
-        if (($type === 'all' || $type === 'outgoing' || $type === 'payroll') && empty($categoryId)) {
-            $settlementQuery = StaffSalarySettlement::with(['staff', 'processor'])
-                ->when($startDate && $endDate, fn ($q) => $q->whereBetween('payment_date', [$startDate, $endDate]))
-                ->when(! empty($paymentMethod), fn ($q) => $q->where('payment_method', $paymentMethod))
-                ->when(! empty($search), function ($q) use ($search) {
-                    $q->where(function ($sub) use ($search) {
-                        $sub->where('voucher_no', 'like', "%{$search}%")
-                            ->orWhere('reference_no', 'like', "%{$search}%")
-                            ->orWhere('notes', 'like', "%{$search}%")
-                            ->orWhere('month_year', 'like', "%{$search}%")
-                            ->orWhereHas('staff', function ($sq) use ($search) {
-                                $sq->where('first_name', 'like', "%{$search}%")
-                                    ->orWhere('last_name', 'like', "%{$search}%")
-                                    ->orWhere('employee_id', 'like', "%{$search}%");
-                            });
-                    });
-                });
-
-            foreach ($settlementQuery->get() as $sal) {
-                $staff = $sal->staff;
-
-                $records[] = [
-                    'id' => 'sal_'.$sal->id,
-                    'source_id' => $sal->id,
-                    'source_type' => 'salary_settlement',
-                    'voucher_no' => $sal->voucher_no,
+        // Outflow: exam paper expenses
+        if ($wants(['outgoing', 'exam_papers']) && $withoutCategory) {
+            $sources['paper_expense'] = [
+                'prefix' => 'pexp_',
+                'query' => ExamPaperExpense::query()
+                    ->when($hasPeriod, $inPeriod('expense_date'))
+                    ->when($paymentMethod, fn ($q) => $q->where('payment_method', $paymentMethod))
+                    ->when($search, fn ($q) => $q->where(fn ($sub) => $sub->where('title', 'like', "%{$search}%")
+                        ->orWhere('vendor_name', 'like', "%{$search}%")
+                        ->orWhere('invoice_bill_no', 'like', "%{$search}%"))),
+                'relations' => ['examSession', 'createdBy'],
+                'date' => 'expense_date',
+                'amount' => 'amount',
+                'direction' => 'out',
+                'counts' => fn () => true,
+                'build' => fn (ExamPaperExpense $paperExpense) => $row([
+                    'id' => 'pexp_'.$paperExpense->id,
+                    'source_id' => $paperExpense->id,
+                    'source_type' => 'paper_expense',
+                    'voucher_no' => $paperExpense->invoice_bill_no ?: 'PEX-'.str_pad((string) $paperExpense->id, 5, '0', STR_PAD_LEFT),
                     'direction' => 'out',
-                    'type_label' => 'Staff Payroll',
-                    'title' => 'Payroll Settlement: '.($staff ? "{$staff->full_name} ({$sal->month_year})" : "Staff Salary ({$sal->month_year})"),
-                    'category' => [
-                        'id' => 'staff_payroll',
-                        'name' => 'Staff Payroll',
-                        'badge_color' => 'purple',
-                    ],
-                    'party' => $staff ? $staff->full_name : 'Staff Member',
-                    'party_subtitle' => $staff ? ($staff->designation ?? 'Faculty').' • Emp #'.$staff->employee_id : null,
-                    'date' => $sal->payment_date ? Carbon::parse($sal->payment_date)->format('Y-m-d') : null,
-                    'payment_method' => $sal->payment_method ?? 'bank_transfer',
-                    'reference_no' => $sal->reference_no,
-                    'notes' => $sal->notes,
-                    'amount' => (float) $sal->net_paid,
-                    'signed_amount' => -((float) $sal->net_paid),
-                    'recorded_by' => $sal->processor?->name ?? 'Payroll Dept',
-                    'can_edit' => false,
-                ];
-            }
+                    'type_label' => 'Paper Expense',
+                    'title' => $paperExpense->title,
+                    'category' => ['id' => 'paper_expense', 'name' => 'Exam Paper Expenses', 'badge_color' => 'sky'],
+                    'party' => $paperExpense->vendor_name ?: 'Vendor',
+                    'party_subtitle' => $paperExpense->examSession?->title,
+                    'date' => $dateOf($paperExpense->expense_date),
+                    'payment_method' => $paperExpense->payment_method ?? 'cash',
+                    'notes' => $paperExpense->notes,
+                    'amount' => $paperExpense->amount,
+                    'recorded_by' => $paperExpense->createdBy?->name ?? 'Exam Office',
+                ]),
+            ];
+        }
 
-            // 4. Outflow: Staff Salary Advances
-            if (empty($paymentMethod) || $paymentMethod === 'cash') {
-                $advanceQuery = StaffSalaryAdvance::with(['staff', 'issuer'])
-                    ->when($startDate && $endDate, fn ($q) => $q->whereBetween('issued_date', [$startDate, $endDate]))
-                    ->when(! empty($search), function ($q) use ($search) {
-                        $q->where(function ($sub) use ($search) {
-                            $sub->where('reason', 'like', "%{$search}%")
-                                ->orWhereHas('staff', function ($sq) use ($search) {
-                                    $sq->where('first_name', 'like', "%{$search}%")
-                                        ->orWhere('last_name', 'like', "%{$search}%")
-                                        ->orWhere('employee_id', 'like', "%{$search}%");
-                                });
-                        });
-                    });
+        // Outflow: salary settlements. Reversed settlements stay listed, outside the totals.
+        if ($wants(['outgoing', 'payroll']) && $withoutCategory) {
+            $sources['salary_settlement'] = [
+                'prefix' => 'sal_',
+                'query' => StaffSalarySettlement::withTrashed()
+                    ->when($hasPeriod, $inPeriod('payment_date'))
+                    ->when($paymentMethod, fn ($q) => $q->where('payment_method', $paymentMethod))
+                    ->when($search, fn ($q) => $q->where(fn ($sub) => $sub->where('voucher_no', 'like', "%{$search}%")
+                        ->orWhere('reference_no', 'like', "%{$search}%")
+                        ->orWhere('notes', 'like', "%{$search}%")
+                        ->orWhere('month_year', 'like', "%{$search}%")
+                        ->orWhereHas('staff', $staffSearch))),
+                'relations' => ['staff', 'processor', 'voider'],
+                'date' => 'payment_date',
+                'amount' => 'net_paid',
+                'direction' => 'out',
+                'counts' => fn (StaffSalarySettlement $sal) => ! $sal->trashed(),
+                'build' => function (StaffSalarySettlement $sal) use ($row, $dateOf, $voidNote) {
+                    $staff = $sal->staff;
+                    $reversed = $sal->trashed();
 
-                foreach ($advanceQuery->get() as $adv) {
+                    return $row(array_merge([
+                        'id' => 'sal_'.$sal->id,
+                        'source_id' => $sal->id,
+                        'source_type' => 'salary_settlement',
+                        'voucher_no' => $sal->voucher_no,
+                        'direction' => 'out',
+                        'type_label' => 'Staff Payroll',
+                        'title' => 'Payroll Settlement: '.($staff ? "{$staff->full_name} ({$sal->month_year})" : "Staff Salary ({$sal->month_year})"),
+                        'category' => ['id' => 'staff_payroll', 'name' => 'Staff Payroll', 'badge_color' => 'purple'],
+                        'party' => $staff?->full_name ?? 'Staff Member',
+                        'party_subtitle' => $staff ? ($staff->designation ?? 'Faculty').' • Emp #'.$staff->employee_id : null,
+                        'date' => $dateOf($sal->payment_date),
+                        'payment_method' => $sal->payment_method ?? 'bank_transfer',
+                        'reference_no' => $sal->reference_no,
+                        'notes' => $reversed ? $voidNote($sal) : $sal->notes,
+                        'amount' => $sal->net_paid,
+                        'recorded_by' => $sal->processor?->name ?? 'Payroll Dept',
+                        'can_reverse' => ! $reversed,
+                        'counts_in_totals' => ! $reversed,
+                    ], $reversed ? ['status' => 'reversed'] : []));
+                },
+            ];
+        }
+
+        // Outflow: salary advances
+        if ($wants(['outgoing', 'payroll']) && $withoutCategory) {
+            $sources['salary_advance'] = [
+                'prefix' => 'adv_',
+                'query' => StaffSalaryAdvance::query()
+                    ->when($hasPeriod, $inPeriod('issued_date'))
+                    ->when($paymentMethod, fn ($q) => $q->where('payment_method', $paymentMethod))
+                    ->when($search, fn ($q) => $q->where(fn ($sub) => $sub->where('reason', 'like', "%{$search}%")
+                        ->orWhereHas('staff', $staffSearch))),
+                'relations' => ['staff', 'issuer'],
+                'date' => 'issued_date',
+                'amount' => 'amount',
+                'direction' => 'out',
+                'counts' => fn () => true,
+                'build' => function (StaffSalaryAdvance $adv) use ($row, $dateOf) {
                     $staff = $adv->staff;
 
-                    $records[] = [
+                    return $row([
                         'id' => 'adv_'.$adv->id,
                         'source_id' => $adv->id,
                         'source_type' => 'salary_advance',
                         'voucher_no' => 'ADV-'.str_pad((string) $adv->id, 5, '0', STR_PAD_LEFT),
                         'direction' => 'out',
                         'type_label' => 'Salary Advance',
-                        'title' => 'Salary Advance: '.($staff ? $staff->full_name : 'Staff Advance'),
-                        'category' => [
-                            'id' => 'salary_advance',
-                            'name' => 'Salary Advance',
-                            'badge_color' => 'amber',
-                        ],
-                        'party' => $staff ? $staff->full_name : 'Staff Member',
+                        'title' => 'Salary Advance: '.($staff?->full_name ?? 'Staff Advance'),
+                        'category' => ['id' => 'salary_advance', 'name' => 'Salary Advance', 'badge_color' => 'amber'],
+                        'party' => $staff?->full_name ?? 'Staff Member',
                         'party_subtitle' => $staff ? ($staff->designation ?? 'Staff').' • Emp #'.$staff->employee_id : null,
-                        'date' => $adv->issued_date ? Carbon::parse($adv->issued_date)->format('Y-m-d') : null,
-                        'payment_method' => 'cash',
-                        'reference_no' => $adv->reason,
+                        'date' => $dateOf($adv->issued_date),
+                        'payment_method' => $adv->payment_method ?? 'cash',
                         'notes' => $adv->reason,
-                        'amount' => (float) $adv->amount,
-                        'signed_amount' => -((float) $adv->amount),
+                        'amount' => $adv->amount,
                         'recorded_by' => $adv->issuer?->name ?? 'Finance Dept',
-                        'can_edit' => false,
-                    ];
-                }
+                    ]);
+                },
+            ];
+        }
+
+        // Phase 1: light entries for sorting and totals (no related models loaded)
+        $entries = collect();
+        foreach ($sources as $key => $source) {
+            foreach ($source['query']->get() as $model) {
+                $date = $dateOf($model->{$source['date']});
+
+                $entries->push([
+                    'source' => $key,
+                    'model' => $model,
+                    'direction' => $source['direction'],
+                    'amount' => (float) $model->{$source['amount']},
+                    'counts' => (bool) ($source['counts'])($model),
+                    'sort_key' => ($date ?? '1970-01-01').'_'.$source['prefix'].$model->getKey(),
+                ]);
             }
         }
 
-        $allCollection = collect($records);
+        $counted = $entries->where('counts', true);
+        $uncounted = $entries->where('counts', false);
 
-        $totalInflow = (float) $allCollection->where('direction', 'in')->sum('amount');
-        $totalOutflow = (float) $allCollection->where('direction', 'out')->sum('amount');
-        $netBalance = $totalInflow - $totalOutflow;
-        $inflowCount = $allCollection->where('direction', 'in')->count();
-        $outflowCount = $allCollection->where('direction', 'out')->count();
-        $totalCount = $allCollection->count();
+        $totalInflow = round((float) $counted->where('direction', 'in')->sum('amount'), 2);
+        $totalOutflow = round((float) $counted->where('direction', 'out')->sum('amount'), 2);
 
-        // Sort by date descending, then id descending
-        $sorted = $allCollection->sortByDesc(function ($item) {
-            return ($item['date'] ?? '1970-01-01').'_'.$item['id'];
-        })->values();
-
+        $sorted = $entries->sortByDesc('sort_key')->values();
         $currentPage = LengthAwarePaginator::resolveCurrentPage('page') ?: 1;
-        $itemsForCurrentPage = $sorted->slice(($currentPage - 1) * $perPage, $perPage)->values();
+        $pageEntries = $sorted->slice(($currentPage - 1) * $perPage, $perPage)->values();
+
+        // Phase 2: load related models and build rows for the shown page only
+        $pageEntries->groupBy('source')->each(function ($group, $key) use ($sources) {
+            (new EloquentCollection($group->pluck('model')->all()))->load($sources[$key]['relations']);
+        });
 
         $paginator = new LengthAwarePaginator(
-            $itemsForCurrentPage,
-            $totalCount,
+            $pageEntries->map(fn (array $entry) => ($sources[$entry['source']]['build'])($entry['model']))->values(),
+            $sorted->count(),
             $perPage,
             $currentPage,
             [
@@ -264,10 +412,12 @@ class ExpenseService
             'summary' => [
                 'total_inflow' => $totalInflow,
                 'total_outflow' => $totalOutflow,
-                'net_balance' => $netBalance,
-                'inflow_count' => $inflowCount,
-                'outflow_count' => $outflowCount,
-                'total_count' => $totalCount,
+                'net_balance' => round($totalInflow - $totalOutflow, 2),
+                'inflow_count' => $counted->where('direction', 'in')->count(),
+                'outflow_count' => $counted->where('direction', 'out')->count(),
+                'uncounted_count' => $uncounted->count(),
+                'uncounted_amount' => round((float) $uncounted->sum('amount'), 2),
+                'total_count' => $entries->count(),
             ],
         ];
     }

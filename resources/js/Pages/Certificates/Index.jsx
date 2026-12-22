@@ -162,7 +162,11 @@ export default function Index({ certificates, classes = [], filters = {} }) {
                                                             <Button
                                                                 variant="outline"
                                                                 size="sm"
-                                                                onClick={() => setSelectedCertForPrint(cert)}
+                                                                onClick={() =>
+                                                                    cert.document_type === 'dmc' && cert.exam_result_id
+                                                                        ? router.visit(route('marks.dmc', cert.exam_result_id))
+                                                                        : setSelectedCertForPrint(cert)
+                                                                }
                                                                 className="h-7 px-2.5 font-semibold gap-1.5 text-xs whitespace-nowrap shrink-0 inline-flex items-center"
                                                             >
                                                                 <Printer className="w-3.5 h-3.5 shrink-0" />

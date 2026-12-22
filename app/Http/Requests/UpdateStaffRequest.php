@@ -38,7 +38,6 @@ class UpdateStaffRequest extends FormRequest
         // Extract staff model or ID from route binding
         $staff = $this->route('staff');
         $staffId = $staff ? ($staff->id ?? $staff) : null;
-        $userId = $staff && is_object($staff) ? $staff->user_id : null;
 
         return [
             // Personal Details
@@ -67,7 +66,7 @@ class UpdateStaffRequest extends FormRequest
             'skills' => ['nullable', 'array'],
             'skills.*' => ['string', 'max:150'],
 
-            // Contact & Credentials
+            // Contact & Address
             'phone' => ['required', 'string', 'max:20'],
             'email' => [
                 'required',
@@ -76,10 +75,7 @@ class UpdateStaffRequest extends FormRequest
                 Rule::unique('staff', 'email')
                     ->whereNull('deleted_at')
                     ->ignore($staffId),
-                Rule::unique('users', 'email')
-                    ->ignore($userId),
             ],
-            'password' => ['nullable', 'string', 'min:8'],
             'address' => ['nullable', 'string', 'max:500'],
             'photo' => ['nullable', 'image', 'mimes:jpeg,png,jpg,webp', 'max:5120'],
             'background_color' => ['nullable', 'string', 'max:30'],

@@ -17,6 +17,7 @@ class FeeInvoice extends Model
         'month', 'month_order', 'session_year', 'issue_date', 'due_date',
         'subtotal', 'previous_arrears', 'discount', 'fine',
         'total_amount', 'paid_amount', 'due_amount', 'status', 'remarks',
+        'cancelled_by', 'cancel_reason',
     ];
 
     public function student(): BelongsTo
@@ -32,6 +33,11 @@ class FeeInvoice extends Model
     public function section(): BelongsTo
     {
         return $this->belongsTo(Section::class);
+    }
+
+    public function canceller(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'cancelled_by');
     }
 
     public function items(): HasMany

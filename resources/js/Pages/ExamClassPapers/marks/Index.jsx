@@ -180,7 +180,7 @@ export default function Index({
 
         return {
           student_id: student.id,
-          teacher_remarks: student.teacher_remarks || null,
+          ...(student.teacher_remarks !== undefined && { teacher_remarks: student.teacher_remarks }),
           marks: studentMarksArray,
         };
       }),

@@ -19,6 +19,10 @@ import {
     X,
     AlertCircle,
     Coins,
+    CalendarRange,
+    CalendarClock,
+    Tags,
+    Layers,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import ProfileAvatar from '@/components/ProfileAvatar';
@@ -46,6 +50,8 @@ const navGroups = [
     {
         label: 'Examinations',
         items: [
+            { name: 'Exam Sessions', href: '/sessions', icon: CalendarRange },
+            { name: 'Exam Schedules', href: '/schedules', icon: CalendarClock },
             { name: 'Question Bank', href: '/question-bank', icon: FileSpreadsheet },
             { name: 'Exams & Papers', href: '/exam-class-papers', icon: FileSpreadsheet },
             { name: 'Marks & Results', href: '/marks/entry', icon: Award },
@@ -55,6 +61,8 @@ const navGroups = [
     {
         label: 'Financials & Assets',
         items: [
+            { name: 'Fee Heads', href: '/fees/heads', icon: Tags },
+            { name: 'Fee Structure', href: '/fees/structure', icon: Layers },
             { name: 'Fee Invoices', href: '/fees/invoices', icon: CreditCard },
             { name: 'Student Fines', href: '/fines', icon: AlertCircle },
             { name: 'Expenses P&L', href: '/expenses', icon: Receipt },

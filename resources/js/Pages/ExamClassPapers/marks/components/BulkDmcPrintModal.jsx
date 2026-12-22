@@ -1,10 +1,11 @@
-import React, { useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { usePage } from '@inertiajs/react';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Printer, Download, X, Award, Users, CheckSquare, Square, User, BookOpen } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import PrintableArea from '@/components/print/PrintableArea';
 
 export default function BulkDmcPrintModal({
     isOpen,
@@ -12,15 +13,24 @@ export default function BulkDmcPrintModal({
     classDetails,
     examTerm,
     papers = [],
-    students = [],
+    students: allStudents = [],
     teacher = {},
 }) {
+    // A DMC can only be issued for a prepared result
+    const students = useMemo(() => allStudents.filter((s) => s.result), [allStudents]);
+
     const { props } = usePage();
     const settings = props.system_settings || {};
 
     const [selectedStudentIds, setSelectedStudentIds] = useState(() =>
         students.map((s) => s.id)
     );
+
+    useEffect(() => {
+        if (isOpen) {
+            setSelectedStudentIds(students.map((s) => s.id));
+        }
+    }, [isOpen, students]);
 
     if (!isOpen) return null;
 
@@ -70,9 +80,9 @@ export default function BulkDmcPrintModal({
         window.print();
     };
 
-    const schoolName = settings?.school_name || 'GOVERNMENT PRIMARY SCHOOL';
-    const schoolAddress = settings?.address || 'District Charsadda';
-    const schoolTagline = settings?.school_tagline || 'Elementary & Secondary Education';
+    const schoolName = settings?.school_name || 'School';
+    const schoolAddress = settings?.address || '';
+    const schoolTagline = settings?.school_tagline || '';
     const schoolLogo = settings?.logo_url || (settings?.logo_path ? `/storage/${settings.logo_path}` : null);
     const sessionTitle = examTerm?.name || 'Annual Examination';
     const sessionYear = examTerm?.session_year || settings?.current_session_year || new Date().getFullYear();
@@ -179,10 +189,12 @@ export default function BulkDmcPrintModal({
                 </div>
 
                 {/* Printable Multi-Page DMCs */}
-                <div className="space-y-6 my-2 print:space-y-0 print:m-0">
+                <PrintableArea className="space-y-6 my-2 print:space-y-0 print:m-0" page="A4 portrait" margin="10mm">
                     {selectedStudentsList.length === 0 ? (
                         <div className="text-center py-12 text-sm text-muted-foreground font-sans">
-                            No students selected for bulk DMC printing.
+                            {students.length === 0
+                                ? 'No prepared results yet. Save marks with "Prepare Results" first.'
+                                : 'No students selected for bulk DMC printing.'}
                         </div>
                     ) : (
                         selectedStudentsList.map((student, sIdx) => {
@@ -483,7 +495,7 @@ export default function BulkDmcPrintModal({
                             );
                         })
                     )}
-                </div>
+                </PrintableArea>
             </DialogContent>
         </Dialog>
     );

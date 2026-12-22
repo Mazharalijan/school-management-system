@@ -18,6 +18,7 @@ class ExamPaperFee extends Model
         'paid_amount',
         'status',
         'receipt_no',
+        'reversal_count',
         'paid_date',
         'payment_method',
         'fee_invoice_id',

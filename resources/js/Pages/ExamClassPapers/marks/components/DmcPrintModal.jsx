@@ -92,7 +92,7 @@ export default function DmcPrintModal({ isOpen, onClose, student, classDetails, 
   const sessionTitle = examTerm?.name || 'Annual Examination';
   const sessionYear = examTerm?.session_year || systemSettings?.current_session_year || new Date().getFullYear();
 
-  const totalStudents = student.total_students || 40;
+  const totalStudents = student.total_students || '-';
   const position = studentResult?.position_in_class || 'N/A';
   const remarks = studentResult?.teacher_remarks || (Number(percentage) >= 33 ? 'Passed' : 'Failed');
 

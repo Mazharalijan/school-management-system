@@ -31,6 +31,9 @@ import GenerateClassPaperFeeModal from './components/GenerateClassPaperFeeModal'
 import CollectPaperFeeModal from './components/CollectPaperFeeModal';
 import LogPaperExpenseModal from './components/LogPaperExpenseModal';
 import PaperFeeReceiptModal from './components/PaperFeeReceiptModal';
+import Money from '@/components/Money';
+import StatusBadge from '@/components/StatusBadge';
+import ReasonDialog from '@/components/ReasonDialog';
 
 export default function ExamPaperAccountingIndex({
     examSessions = [],
@@ -51,6 +54,8 @@ export default function ExamPaperAccountingIndex({
     // Modals
     const [isGenerateOpen, setIsGenerateOpen] = useState(false);
     const [isExpenseOpen, setIsExpenseOpen] = useState(false);
+    const [editingExpense, setEditingExpense] = useState(null);
+    const [reverseFee, setReverseFee] = useState(null);
     const [collectFee, setCollectFee] = useState(null);
     const [receiptFee, setReceiptFee] = useState(null);
 
@@ -106,7 +111,7 @@ export default function ExamPaperAccountingIndex({
     const netAmount = Math.abs(pnl.net_profit_loss || 0);
 
     return (
-        <AppLayout>
+        <AppLayout title="Exam Paper Money & P&L">
             <Head title="Exam Paper Money & P&L Module" />
 
             <div className="space-y-6">
@@ -176,7 +181,7 @@ export default function ExamPaperAccountingIndex({
                             </div>
                             <div className="mt-2">
                                 <span className="text-xl font-black font-mono text-foreground">
-                                    Rs. {Number(pnl.total_charged || 0).toLocaleString()}
+                                    <Money value={pnl.total_charged || 0} decimals={0} />
                                 </span>
                             </div>
                             <div className="text-[11px] text-muted-foreground mt-1 flex justify-between">
@@ -200,11 +205,11 @@ export default function ExamPaperAccountingIndex({
                             </div>
                             <div className="mt-2">
                                 <span className="text-xl font-black font-mono text-emerald-600 dark:text-emerald-400">
-                                    Rs. {Number(pnl.total_collected || 0).toLocaleString()}
+                                    <Money value={pnl.total_collected || 0} decimals={0} />
                                 </span>
                             </div>
                             <p className="text-[11px] text-muted-foreground mt-1">
-                                Pending unpaid: Rs. {Number(pnl.total_unpaid || 0).toLocaleString()}
+                                Pending unpaid: <Money value={pnl.total_unpaid || 0} decimals={0} />
                             </p>
                         </CardContent>
                     </Card>
@@ -223,7 +228,7 @@ export default function ExamPaperAccountingIndex({
                             </div>
                             <div className="mt-2">
                                 <span className="text-xl font-black font-mono text-rose-600 dark:text-rose-400">
-                                    Rs. {Number(pnl.total_expenses || 0).toLocaleString()}
+                                    <Money value={pnl.total_expenses || 0} decimals={0} />
                                 </span>
                             </div>
                             <p className="text-[11px] text-muted-foreground mt-1">
@@ -252,8 +257,8 @@ export default function ExamPaperAccountingIndex({
                             </div>
                             <div className="mt-2">
                                 <span className={`text-xl font-black font-mono ${isProfit ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'}`}>
-                                    {isProfit ? '+ Rs. ' : '- Rs. '}
-                                    {netAmount.toLocaleString()}
+                                    {isProfit ? '+ ' : '- '}
+                                    <Money value={netAmount} />
                                 </span>
                             </div>
                             <p className="text-[11px] text-muted-foreground mt-1">
@@ -416,25 +421,17 @@ export default function ExamPaperAccountingIndex({
 
                                                         <td className="p-3 text-right">
                                                             <span className="font-mono font-bold text-foreground block">
-                                                                Rs. {Number(fee.amount).toFixed(2)}
+                                                                <Money value={fee.amount} />
                                                             </span>
                                                             {isPaid && (
                                                                 <span className="text-[10px] text-emerald-600 font-mono">
-                                                                    Paid: Rs. {Number(fee.paid_amount || fee.amount).toFixed(2)}
+                                                                    Paid: <Money value={fee.paid_amount || fee.amount} />
                                                                 </span>
                                                             )}
                                                         </td>
 
                                                         <td className="p-3 text-center">
-                                                            {isPaid ? (
-                                                                <Badge className="bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300 border-emerald-300 text-[10px]">
-                                                                    Paid
-                                                                </Badge>
-                                                            ) : (
-                                                                <Badge className="bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300 border-amber-300 text-[10px]">
-                                                                    Unpaid
-                                                                </Badge>
-                                                            )}
+                                                            <StatusBadge status={fee.status || 'unpaid'} className="text-[10px]" />
                                                         </td>
 
                                                         <td className="p-3">
@@ -478,6 +475,18 @@ export default function ExamPaperAccountingIndex({
                                                                     >
                                                                         <Printer className="w-3.5 h-3.5 text-muted-foreground shrink-0" />
                                                                         <span>Receipt</span>
+                                                                    </Button>
+                                                                )}
+
+                                                                {isPaid && (
+                                                                    <Button
+                                                                        size="sm"
+                                                                        variant="outline"
+                                                                        onClick={() => setReverseFee(fee)}
+                                                                        className="h-7 px-2 text-xs font-semibold text-destructive border-border hover:bg-muted whitespace-nowrap shrink-0"
+                                                                        title="Reverse this collection (entered by mistake)"
+                                                                    >
+                                                                        Reverse
                                                                     </Button>
                                                                 )}
 
@@ -605,11 +614,23 @@ export default function ExamPaperAccountingIndex({
 
                                                     <td className="p-3 text-right">
                                                         <span className="font-mono font-bold text-rose-600 dark:text-rose-400 text-sm">
-                                                            Rs. {Number(expense.amount).toFixed(2)}
+                                                            <Money value={expense.amount} />
                                                         </span>
                                                     </td>
 
                                                     <td className="p-3 text-right whitespace-nowrap">
+                                                        <Button
+                                                            size="sm"
+                                                            variant="ghost"
+                                                            onClick={() => {
+                                                                setEditingExpense(expense);
+                                                                setIsExpenseOpen(true);
+                                                            }}
+                                                            className="h-7 px-2 text-xs text-muted-foreground hover:text-foreground shrink-0"
+                                                            title="Edit Record"
+                                                        >
+                                                            Edit
+                                                        </Button>
                                                         <Button
                                                             size="sm"
                                                             variant="ghost"
@@ -654,26 +675,26 @@ export default function ExamPaperAccountingIndex({
                                 <div className="flex justify-between items-center py-2 border-b border-border">
                                     <span className="text-muted-foreground">Total Paper Fees Billed:</span>
                                     <span className="font-mono font-bold text-foreground">
-                                        Rs. {Number(pnl.total_charged || 0).toLocaleString()}
+                                        <Money value={pnl.total_charged || 0} decimals={0} />
                                     </span>
                                 </div>
                                 <div className="flex justify-between items-center py-2 border-b border-border text-emerald-600 dark:text-emerald-400">
                                     <span className="font-semibold">Total Paper Fees Collected (Inflow):</span>
                                     <span className="font-mono font-bold text-sm">
-                                        + Rs. {Number(pnl.total_collected || 0).toLocaleString()}
+                                        + <Money value={pnl.total_collected || 0} decimals={0} />
                                     </span>
                                 </div>
                                 <div className="flex justify-between items-center py-2 border-b border-border text-rose-600 dark:text-rose-400">
                                     <span className="font-semibold">Total Paper Expenditures (Outflow):</span>
                                     <span className="font-mono font-bold text-sm">
-                                        - Rs. {Number(pnl.total_expenses || 0).toLocaleString()}
+                                        - <Money value={pnl.total_expenses || 0} decimals={0} />
                                     </span>
                                 </div>
                                 <div className="flex justify-between items-center py-3 bg-muted/40 px-3 rounded-xs font-bold text-sm">
                                     <span className="text-foreground">Net Exam Term Paper Margin:</span>
                                     <span className={`font-mono text-base ${isProfit ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'}`}>
-                                        {isProfit ? '+ Rs. ' : '- Rs. '}
-                                        {netAmount.toLocaleString()} ({pnl.profit_margin || 0}%)
+                                        {isProfit ? '+ ' : '- '}
+                                        <Money value={netAmount} /> ({pnl.profit_margin || 0}%)
                                     </span>
                                 </div>
                                 <p className="text-[11px] text-muted-foreground italic">
@@ -699,7 +720,7 @@ export default function ExamPaperAccountingIndex({
                                                     {categoryLabels[cat.category] || cat.category}
                                                 </span>
                                                 <span className="font-bold text-foreground font-mono">
-                                                    Rs. {Number(cat.total).toLocaleString()} ({cat.percentage}%)
+                                                    <Money value={cat.total} decimals={0} /> ({cat.percentage}%)
                                                 </span>
                                             </div>
                                             <div className="w-full h-2 rounded-full bg-muted overflow-hidden">
@@ -731,9 +752,22 @@ export default function ExamPaperAccountingIndex({
 
             <LogPaperExpenseModal
                 isOpen={isExpenseOpen}
-                onClose={() => setIsExpenseOpen(false)}
+                onClose={() => {
+                    setIsExpenseOpen(false);
+                    setEditingExpense(null);
+                }}
                 activeSessionId={activeSession?.id}
                 activeSessionTitle={activeSession?.title}
+                expense={editingExpense}
+            />
+
+            <ReasonDialog
+                open={Boolean(reverseFee)}
+                onClose={() => setReverseFee(null)}
+                url={reverseFee ? route('exam-paper-accounting.fees.reverse', reverseFee.id) : ''}
+                title={`Reverse paper fee collection ${reverseFee?.receipt_no || ''}`}
+                description="The paper fee becomes unpaid again and leaves revenue for its collection date."
+                confirmLabel="Reverse Collection"
             />
 
             {collectFee && (

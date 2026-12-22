@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { CheckCircle2, Receipt } from 'lucide-react';
+import Money from '@/components/Money';
 
 export default function CollectFineModal({ isOpen, onClose, fine }) {
     if (!fine) return null;
@@ -54,7 +55,7 @@ export default function CollectFineModal({ isOpen, onClose, fine }) {
                         </div>
                         <div className="flex justify-between text-sm font-bold pt-1 border-t border-border">
                             <span className="text-foreground">Amount Due:</span>
-                            <span className="text-emerald-600 font-mono">Rs. {Number(fine.amount).toFixed(2)}</span>
+                            <span className="text-emerald-600 font-mono"><Money value={fine.amount} /></span>
                         </div>
                     </div>
 

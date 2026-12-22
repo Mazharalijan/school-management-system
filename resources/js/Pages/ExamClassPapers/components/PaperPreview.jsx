@@ -1,10 +1,11 @@
 import React from 'react';
-import { Head, Link } from '@inertiajs/react';
+import { Head, Link, usePage } from '@inertiajs/react';
 import AppLayout from '@/Layouts/AppLayout';
 import { Button } from '@/components/ui/button';
 import { ArrowLeft, Printer } from 'lucide-react';
 
-export default function PaperPreview({ paper, sections = [], schoolInfo = {} }) {
+export default function PaperPreview({ paper, sections = [] }) {
+    const settings = usePage().props.system_settings || {};
     const handlePrint = () => {
         window.print();
     };
@@ -15,12 +16,12 @@ export default function PaperPreview({ paper, sections = [], schoolInfo = {} }) 
         0
     ) || paper.total_marks;
 
-    // School defaults with fallback options
-    const schoolName = schoolInfo?.name || paper.school_name || 'Excellence Academy';
-    const schoolTagline = schoolInfo?.tagline || 'Quality Education for Future Leaders';
-    const schoolAddress = schoolInfo?.address || '123 Academic Way, Education District';
-    const schoolLogo = schoolInfo?.logo_url || paper.school_logo || null;
-    const academicSession = schoolInfo?.academic_session || paper.academic_session || '2026 - 2027';
+    // School identity comes from System Settings so every printed paper carries the real letterhead
+    const schoolName = settings.school_name || 'School';
+    const schoolTagline = settings.school_tagline || '';
+    const schoolAddress = settings.address || '';
+    const schoolLogo = settings.logo_url || null;
+    const academicSession = paper.exam_session?.session_year || settings.current_session_year || '';
 
     return (
         <AppLayout title={`Preview: ${paper.paper_title}`}>
@@ -85,11 +86,7 @@ export default function PaperPreview({ paper, sections = [], schoolInfo = {} }) 
                                         alt={schoolName}
                                         className="max-h-20 max-w-20 object-contain"
                                     />
-                                ) : (
-                                    <div className="w-16 h-16 rounded-full bg-muted border border-border print:bg-gray-100 print:border-gray-300 flex items-center justify-center text-muted-foreground print:text-gray-500 text-xs font-bold font-sans">
-                                        LOGO
-                                    </div>
-                                )}
+                                ) : null}
                             </div>
 
                             {/* Center Branding Details */}
@@ -179,9 +176,10 @@ export default function PaperPreview({ paper, sections = [], schoolInfo = {} }) 
                                                         <span className="font-bold min-w-[24px]">
                                                             Q{qIdx + 1}.
                                                         </span>
-                                                        <span className="text-foreground print:text-black font-medium whitespace-pre-line">
-                                                            {q.question_text || q.question || 'Question content not found.'}
-                                                        </span>
+                                                        <span
+                                                            className="question-content whitespace-pre-line text-foreground print:text-black font-medium [&_ol]:list-decimal [&_ol]:pl-5 [&_p]:my-0 [&_table]:border-collapse [&_td]:border [&_td]:px-2 [&_ul]:list-disc [&_ul]:pl-5"
+                                                            dangerouslySetInnerHTML={{ __html: q.question_text || q.question || 'Question content not found.' }}
+                                                        />
                                                     </div>
                                                     <span className="font-semibold text-xs whitespace-nowrap font-sans text-muted-foreground print:text-gray-700">
                                                         [{qItem.marks || q.marks || 1} {parseFloat(qItem.marks || q.marks || 1) === 1 ? 'Mark' : 'Marks'}]

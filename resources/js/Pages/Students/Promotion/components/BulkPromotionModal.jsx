@@ -32,7 +32,10 @@ export default function BulkPromotionModal({
 
     // Resolve target class default tuition fee
     const defaultStructure = feeStructures.find(
-        (fs) => fs.school_class_id === targetClass?.id && fs.fee_head?.type === 'recurring'
+        (fs) =>
+            fs.school_class_id === targetClass?.id &&
+            fs.fee_head?.type === 'recurring' &&
+            (!targetSessionYear || fs.session_year === targetSessionYear)
     );
     const defaultTuitionAmount = defaultStructure?.amount || 0;
 

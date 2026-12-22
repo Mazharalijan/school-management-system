@@ -14,6 +14,8 @@ use Illuminate\Support\Facades\DB;
 
 class StudentPromotionService
 {
+    public function __construct(protected FeeService $feeService) {}
+
     /**
      * Get students eligible for promotion based on source class and section.
      */
@@ -109,13 +111,19 @@ class StudentPromotionService
             $bulkDiscountReason = $data['custom_discount_reason'] ?? null;
             $individualOverrides = $data['individual_overrides'] ?? [];
 
-            // If an admission fee is specified, save/update target class FeeStructure
+            // Bulk promotions may set class-wide defaults; a single-student promotion must never
+            // change what every other student of the target class is charged.
+            $updateClassStructure = $data['update_class_structure'] ?? true;
+
+            $admissionHead = null;
             if ($bulkAdmissionFee !== null && $bulkAdmissionFee > 0) {
                 $admissionHead = FeeHead::firstOrCreate(
                     ['type' => 'one_time', 'title' => 'Admission Fee'],
                     ['description' => 'Annual Admission Fee', 'is_active' => true]
                 );
+            }
 
+            if ($admissionHead && $updateClassStructure) {
                 FeeStructure::updateOrCreate(
                     [
                         'school_class_id' => $defaultTargetClassId,
@@ -127,7 +135,7 @@ class StudentPromotionService
             }
 
             // If a custom monthly fee is specified, save/update target class FeeStructure for Tuition Fee
-            if ($feeStrategy === 'custom' && $bulkBaseMonthlyFee !== null && $bulkBaseMonthlyFee > 0) {
+            if ($updateClassStructure && $feeStrategy === 'custom' && $bulkBaseMonthlyFee !== null && $bulkBaseMonthlyFee > 0) {
                 $tuitionHead = FeeHead::firstOrCreate(
                     ['title' => 'Monthly Tuition Fee'],
                     ['type' => 'recurring', 'is_active' => true]
@@ -156,7 +164,7 @@ class StudentPromotionService
 
             foreach ($studentIds as $studentId) {
                 $studentId = (int) $studentId;
-                $student = Student::with(['feeProfile'])->find($studentId);
+                $student = Student::find($studentId);
 
                 if (! $student) {
                     continue;
@@ -224,32 +232,35 @@ class StudentPromotionService
                 );
 
                 // 3. Fee Profile Calculations
-                // Determine Base Monthly Fee
+                // The class's standard monthly total for the target session only; a missing
+                // structure means 0, never a sum over earlier sessions.
+                if (! isset($classDefaultFees[$targetClassId])) {
+                    $classDefaultFees[$targetClassId] = $this->feeService->classMonthlyFees($targetClassId, $targetSessionYear)['total'];
+                }
+                $classMonthlyTotal = $classDefaultFees[$targetClassId];
+
+                // A per-student base fee is a custom rate when it differs from the class
+                // standard. Bulk fees written to the class structure are followed live instead.
                 if (isset($override['base_monthly_fee']) && $override['base_monthly_fee'] !== '') {
                     $baseFee = (float) $override['base_monthly_fee'];
-                } elseif ($feeStrategy === 'custom' && $bulkBaseMonthlyFee !== null) {
+                    $hasCustomRate = $this->feeService->isCustomRate($baseFee, $classMonthlyTotal);
+                } elseif ($feeStrategy === 'custom' && $bulkBaseMonthlyFee !== null && ! $updateClassStructure) {
                     $baseFee = $bulkBaseMonthlyFee;
+                    $hasCustomRate = $this->feeService->isCustomRate($baseFee, $classMonthlyTotal);
                 } else {
-                    // Fetch default class tuition fee
-                    if (! isset($classDefaultFees[$targetClassId])) {
-                        $defaultAmount = FeeStructure::where('school_class_id', $targetClassId)
-                            ->where('session_year', $targetSessionYear)
-                            ->whereHas('feeHead', fn ($q) => $q->where('type', 'recurring'))
-                            ->sum('amount');
+                    $baseFee = $classMonthlyTotal;
+                    $hasCustomRate = false;
+                }
 
-                        if ($defaultAmount <= 0) {
-                            $defaultAmount = FeeStructure::where('school_class_id', $targetClassId)
-                                ->whereHas('feeHead', fn ($q) => $q->where('type', 'recurring'))
-                                ->sum('amount');
-                        }
-
-                        $classDefaultFees[$targetClassId] = (float) $defaultAmount;
-                    }
-                    $baseFee = $classDefaultFees[$targetClassId];
+                if (! $hasCustomRate && $classMonthlyTotal > 0) {
+                    $baseFee = $classMonthlyTotal;
                 }
 
                 // Determine Monthly Discount & Reason
-                $existingProfile = $student->feeProfile;
+                $existingProfile = StudentFeeProfile::where('student_id', $student->id)
+                    ->where('session_year', '!=', $targetSessionYear)
+                    ->latest('id')
+                    ->first();
                 if (isset($override['monthly_discount']) && $override['monthly_discount'] !== '') {
                     $discount = (float) $override['monthly_discount'];
                     $discountReason = $override['discount_reason'] ?? $existingProfile?->discount_reason;
@@ -275,7 +286,7 @@ class StudentPromotionService
                 $netMonthlyFee = max(0, $baseFee - $discount);
 
                 // 4. Create or update Student Fee Profile for target session
-                StudentFeeProfile::updateOrCreate(
+                $profile = StudentFeeProfile::updateOrCreate(
                     [
                         'student_id' => $student->id,
                         'session_year' => $targetSessionYear,
@@ -283,6 +294,7 @@ class StudentPromotionService
                     [
                         'school_class_id' => $targetClassId,
                         'base_monthly_fee' => $baseFee,
+                        'has_custom_rate' => $hasCustomRate,
                         'monthly_discount' => $discount,
                         'net_monthly_fee' => $netMonthlyFee,
                         'waive_admission_fee' => $waiveAdmission,
@@ -291,6 +303,14 @@ class StudentPromotionService
                         'approved_by' => $operatorId,
                     ]
                 );
+
+                // Single-student admission fee is stored on the student's own profile
+                if ($admissionHead && ! $updateClassStructure) {
+                    $profile->items()->updateOrCreate(
+                        ['fee_head_id' => $admissionHead->id],
+                        ['amount' => $bulkAdmissionFee]
+                    );
+                }
 
                 $stats['total']++;
             }
@@ -310,6 +330,7 @@ class StudentPromotionService
             'target_section_id' => $data['target_section_id'] ?? null,
             'target_session_year' => $data['target_session_year'],
             'student_ids' => [$studentId],
+            'update_class_structure' => false,
             'fee_strategy' => 'custom',
             'base_monthly_fee' => $data['base_monthly_fee'] ?? null,
             'admission_fee' => $data['admission_fee'] ?? null,

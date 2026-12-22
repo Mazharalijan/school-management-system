@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\Student;
 use App\Models\StudentEnrollment;
+use App\Models\SystemSetting;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\DB;
@@ -85,7 +86,7 @@ class StudentService
                 'student_id' => $student->id,
                 'school_class_id' => $data['school_class_id'],
                 'section_id' => $data['section_id'],
-                'session_year' => $data['session_year'] ?? date('Y').'-'.(date('Y') + 1),
+                'session_year' => $data['session_year'] ?? SystemSetting::currentSessionYear(),
                 'is_current' => true,
             ]);
 
@@ -124,7 +125,10 @@ class StudentService
                     [
                         'school_class_id' => $data['school_class_id'],
                         'section_id' => $data['section_id'],
-                        'session_year' => $data['session_year'] ?? date('Y'),
+                        // Keep the enrollment's session unless a new one is given
+                        'session_year' => ($data['session_year'] ?? null)
+                            ?: $student->current_enrollment?->session_year
+                            ?: SystemSetting::currentSessionYear(),
                     ]
                 );
             }

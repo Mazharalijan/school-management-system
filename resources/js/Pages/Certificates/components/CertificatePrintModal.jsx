@@ -28,237 +28,180 @@ function CertificateCrestIcon({ className }) {
     );
 }
 
-function CertificateModalPreview({
-    schoolName,
-    address,
-    registrationNumber,
-    sessionYear,
-    certificateTitle,
-    documentNumber,
+const Field = ({ children, className = 'font-sans font-bold' }) => (
+    <strong className={cn('text-black', className)}>{children}</strong>
+);
+
+/**
+ * Body text for each certificate type. Only the leaving certificate states that dues are cleared.
+ */
+function CertificateBody({
+    subType,
     studentName,
     fatherName,
     rollNo,
     admNo,
     classSection,
+    sessionYear,
     admDate,
+    leavingDate,
     conduct,
     reason,
     remarks,
-    issueDate,
+    achievement,
+    lead,
 }) {
+    const identity = (
+        <>
+            <Field className="font-sans font-black uppercase underline underline-offset-4">{studentName}</Field>
+            , son / daughter of <Field>{fatherName}</Field>, bearing Roll Number{' '}
+            <Field className="font-mono font-bold">{rollNo}</Field> and Admission Number{' '}
+            <Field className="font-mono font-bold">#{admNo}</Field>
+        </>
+    );
+
+    const purpose = reason ? (
+        <> This certificate is issued on request for the purpose of <strong>{reason}</strong>.</>
+    ) : null;
+
+    const conductLine = (
+        <>
+            {' '}Their conduct and character during this period were found to be{' '}
+            <Field className="font-bold uppercase underline underline-offset-2">{conduct}</Field>.
+        </>
+    );
+
+    const paragraphs = {
+        leaving: [
+            <>
+                This is to certify that {identity}, was a student of this institution from{' '}
+                <Field className="font-mono font-bold">{admDate}</Field> to{' '}
+                <Field className="font-mono font-bold">{leavingDate}</Field>, last studying in{' '}
+                <Field>{classSection}</Field> during the academic session <Field>{sessionYear}</Field>.
+            </>,
+            <>
+                The student has left the institution{reason ? <> on account of <strong>{reason}</strong></> : null}.
+                {conductLine} All dues owed to the institution stand cleared as of the date of leaving.
+            </>,
+        ],
+        character: [
+            <>
+                This is to certify that {identity}, has been a student of this institution in{' '}
+                <Field>{classSection}</Field> during the academic session <Field>{sessionYear}</Field>, admitted on{' '}
+                <Field className="font-mono font-bold">{admDate}</Field>.
+            </>,
+            <>
+                To the best of our knowledge, the student bears a good moral character.{conductLine}{purpose}
+            </>,
+        ],
+        bonafide: [
+            <>
+                This is to certify that {identity}, is a bonafide student of this institution, presently enrolled in{' '}
+                <Field>{classSection}</Field> for the academic session <Field>{sessionYear}</Field>, since{' '}
+                <Field className="font-mono font-bold">{admDate}</Field>.
+            </>,
+            <>{purpose}</>,
+        ],
+        merit: [
+            <>
+                This certificate is proudly awarded to {identity}, of <Field>{classSection}</Field>, in recognition of
+                outstanding performance during the academic session <Field>{sessionYear}</Field>.
+            </>,
+            achievement ? (
+                <>
+                    Achievement: <Field className="font-bold underline underline-offset-2">{achievement}</Field>.
+                </>
+            ) : null,
+            <>We commend the student's dedication and wish them continued success.</>,
+        ],
+    };
+
     return (
-        <div className="relative w-full overflow-hidden rounded-sm border-8 border-double border-amber-800/80 bg-white p-6 font-serif text-black shadow-sm sm:p-8">
-            <div className="absolute right-5 top-4 text-right">
-                <p className="font-mono text-[10px] text-gray-500">
-                    Cert No: {documentNumber}
-                </p>
-            </div>
-
-            <div className="space-y-1 border-b-2 border-amber-900/40 pb-4 text-center">
-                <div className="flex items-center justify-center gap-2 font-sans text-xs font-bold uppercase tracking-widest text-amber-900">
-                    <CertificateCrestIcon className="h-5 w-5 shrink-0 text-amber-700" />
-                    <span>{schoolName}</span>
-                </div>
-                <h1 className="font-serif text-xl font-black uppercase tracking-wider text-amber-950 sm:text-2xl">
-                    {certificateTitle}
-                </h1>
-                <p className="font-sans text-xs italic text-gray-600">
-                    {address} &bull; Registered Institution #{registrationNumber}
-                </p>
-            </div>
-
-            <div className="space-y-4 py-5 text-justify font-serif text-sm leading-relaxed text-gray-800">
-                <p>
-                    This is to certify that{' '}
-                    <strong className="font-sans font-black uppercase text-black underline underline-offset-4">
-                        {studentName}
-                    </strong>
-                    , son / daughter of{' '}
-                    <strong className="font-sans font-bold text-black">{fatherName}</strong>,
-                    bearing Roll Number{' '}
-                    <strong className="font-mono font-bold text-black">{rollNo}</strong> and
-                    Admission Number{' '}
-                    <strong className="font-mono font-bold text-black">#{admNo}</strong>, was a
-                    bonafide student of this institution in{' '}
-                    <strong className="font-sans font-bold text-black">{classSection}</strong>{' '}
-                    during the academic session{' '}
-                    <strong className="font-sans font-bold text-black">{sessionYear}</strong>.
-                </p>
-
-                <p>
-                    According to the institutional registers, the date of admission was{' '}
-                    <strong className="font-mono font-bold text-black">{admDate}</strong>. During
-                    their tenure at the institution, their conduct and behavior have been found to be{' '}
-                    <strong className="font-bold uppercase text-black underline underline-offset-2">
-                        {conduct}
-                    </strong>
-                    .
-                    {reason && (
-                        <span>
-                            {' '}
-                            The certificate is issued upon formal request for the purpose of{' '}
-                            <strong>{reason}</strong>.
-                        </span>
-                    )}
-                </p>
-
-                {remarks && (
-                    <p className="text-center italic text-gray-700">&ldquo;{remarks}&rdquo;</p>
-                )}
-
-                <p>
-                    All institutional library assets, laboratory apparatus, and financial dues stand
-                    fully cleared as of this date. We wish them grand success in all future
-                    educational pursuits and career endeavors.
-                </p>
-            </div>
-
-            <div className="mt-2 grid grid-cols-3 items-end border-t border-gray-300 pt-5 font-sans text-xs">
-                <div className="text-left">
-                    <div className="inline-block space-y-1 text-center">
-                        <p className="font-mono text-xs font-bold text-black">{issueDate}</p>
-                        <div className="w-32 border-t-2 border-black pt-1">
-                            <span className="font-semibold text-gray-700">Date of Issue</span>
-                        </div>
-                    </div>
-                </div>
-
-                <div className="flex justify-center">
-                    <div className="flex h-16 w-16 items-center justify-center rounded-full border-2 border-dashed border-gray-400 text-center text-[9px] font-bold uppercase tracking-widest text-gray-400">
-                        Official
-                        <br />
-                        Seal
-                    </div>
-                </div>
-
-                <div className="flex justify-end gap-6 text-center">
-                    <div className="space-y-1">
-                        <div className="h-6 w-24 border-b-2 border-black" />
-                        <span className="block font-semibold text-gray-700">Class Incharge</span>
-                    </div>
-                    <div className="space-y-1">
-                        <div className="h-6 w-28 border-b-2 border-black" />
-                        <span className="block font-bold text-black">Principal / Head</span>
-                    </div>
-                </div>
-            </div>
-        </div>
+        <>
+            {(paragraphs[subType] || paragraphs.character).filter(Boolean).map((p, i) => (
+                <p key={i} className={i === 0 ? lead : undefined}>{p}</p>
+            ))}
+            {remarks && <p className="text-center italic text-gray-700">&ldquo;{remarks}&rdquo;</p>}
+        </>
     );
 }
 
-function CertificatePrintSheet({
+/**
+ * One certificate layout used for the on-screen preview and the printed A4 sheet.
+ */
+function CertificateSheet({
+    variant = 'preview',
     schoolName,
     address,
     registrationNumber,
-    sessionYear,
     certificateTitle,
     documentNumber,
-    studentName,
-    fatherName,
-    rollNo,
-    admNo,
-    classSection,
-    admDate,
-    conduct,
-    reason,
-    remarks,
     issueDate,
+    copyLabel,
+    ...bodyProps
 }) {
+    const isPrint = variant === 'print';
+
     return (
         <div
-            id="printable-certificate"
-            className="relative flex h-full w-full flex-col justify-between overflow-hidden rounded-sm border-8 border-double border-amber-800/80 bg-white p-10 font-serif text-black"
+            className={cn(
+                'relative w-full overflow-hidden rounded-sm border-8 border-double border-amber-800/80 bg-white font-serif text-black',
+                isPrint ? 'flex h-full flex-col justify-between p-10' : 'p-6 shadow-sm sm:p-8'
+            )}
         >
-            <div className="absolute right-6 top-5 text-right">
-                <p className="font-mono text-[10px] text-gray-500">
-                    Cert No: {documentNumber}
-                </p>
+            <div className={cn('absolute text-right', isPrint ? 'right-6 top-5' : 'right-5 top-4')}>
+                <p className="font-mono text-[10px] text-gray-500">Cert No: {documentNumber}</p>
+                {copyLabel && copyLabel !== 'ORIGINAL' && (
+                    <p className="mt-0.5 inline-block border border-red-700 px-1.5 font-sans text-[10px] font-bold uppercase tracking-wider text-red-700">
+                        {copyLabel}
+                    </p>
+                )}
             </div>
 
-            <div className="space-y-1.5 border-b-2 border-amber-900/40 pb-5 text-center">
+            <div className={cn('space-y-1 border-b-2 border-amber-900/40 text-center', isPrint ? 'pb-5' : 'pb-4')}>
                 <div className="flex items-center justify-center gap-2 font-sans text-xs font-bold uppercase tracking-widest text-amber-900">
                     <CertificateCrestIcon className="h-5 w-5 shrink-0 text-amber-700" />
                     <span>{schoolName}</span>
                 </div>
-                <h1 className="font-serif text-3xl font-black uppercase tracking-wider text-amber-950">
+                <h1 className={cn('font-serif font-black uppercase tracking-wider text-amber-950', isPrint ? 'text-3xl' : 'text-xl sm:text-2xl')}>
                     {certificateTitle}
                 </h1>
-                <p className="font-sans text-xs italic text-gray-600">
-                    {address} &bull; Registered Institution #{registrationNumber}
-                </p>
-            </div>
-
-            <div className="my-auto space-y-5 py-6 text-justify font-serif text-sm leading-relaxed text-gray-800">
-                <p className="text-base">
-                    This is to certify that{' '}
-                    <strong className="font-sans font-black uppercase text-black underline underline-offset-4">
-                        {studentName}
-                    </strong>
-                    , son / daughter of{' '}
-                    <strong className="font-sans font-bold text-black">{fatherName}</strong>,
-                    bearing Roll Number{' '}
-                    <strong className="font-mono font-bold text-black">{rollNo}</strong> and
-                    Admission Number{' '}
-                    <strong className="font-mono font-bold text-black">#{admNo}</strong>, was a
-                    bonafide student of this institution in{' '}
-                    <strong className="font-sans font-bold text-black">{classSection}</strong>{' '}
-                    during the academic session{' '}
-                    <strong className="font-sans font-bold text-black">{sessionYear}</strong>.
-                </p>
-
-                <p>
-                    According to the institutional registers, the date of admission was{' '}
-                    <strong className="font-mono font-bold text-black">{admDate}</strong>. During
-                    their tenure at the institution, their conduct and behavior have been found to be{' '}
-                    <strong className="font-bold uppercase text-black underline underline-offset-2">
-                        {conduct}
-                    </strong>
-                    .
-                    {reason && (
-                        <span>
-                            {' '}
-                            The certificate is issued upon formal request for the purpose of{' '}
-                            <strong>{reason}</strong>.
-                        </span>
-                    )}
-                </p>
-
-                {remarks && (
-                    <p className="text-center italic text-gray-700">&ldquo;{remarks}&rdquo;</p>
+                {(address || registrationNumber) && (
+                    <p className="font-sans text-xs italic text-gray-600">
+                        {[address, registrationNumber && `Registration #${registrationNumber}`].filter(Boolean).join(' • ')}
+                    </p>
                 )}
-
-                <p>
-                    All institutional library assets, laboratory apparatus, and financial dues stand
-                    fully cleared as of this date. We wish them grand success in all future
-                    educational pursuits and career endeavors.
-                </p>
             </div>
 
-            <div className="grid grid-cols-3 items-end border-t border-gray-300 pt-6 font-sans text-xs">
+            <div className={cn('space-y-4 text-justify font-serif text-sm leading-relaxed text-gray-800', isPrint ? 'my-auto py-6' : 'py-5')}>
+                <CertificateBody {...bodyProps} lead={isPrint ? 'text-base' : undefined} />
+            </div>
+
+            <div className={cn('grid grid-cols-3 items-end border-t border-gray-300 font-sans text-xs', isPrint ? 'pt-6' : 'mt-2 pt-5')}>
                 <div className="text-left">
                     <div className="inline-block space-y-1 text-center">
                         <p className="font-mono text-xs font-bold text-black">{issueDate}</p>
-                        <div className="w-36 border-t-2 border-black pt-1">
+                        <div className={cn('border-t-2 border-black pt-1', isPrint ? 'w-36' : 'w-32')}>
                             <span className="font-semibold text-gray-700">Date of Issue</span>
                         </div>
                     </div>
                 </div>
 
                 <div className="flex justify-center">
-                    <div className="flex h-20 w-20 items-center justify-center rounded-full border-2 border-dashed border-gray-400 text-center text-[10px] font-bold uppercase tracking-widest text-gray-400">
+                    <div className={cn('flex items-center justify-center rounded-full border-2 border-dashed border-gray-400 text-center font-bold uppercase tracking-widest text-gray-400', isPrint ? 'h-20 w-20 text-[10px]' : 'h-16 w-16 text-[9px]')}>
                         Official
                         <br />
                         Seal
                     </div>
                 </div>
 
-                <div className="flex justify-end gap-8 text-center">
+                <div className={cn('flex justify-end text-center', isPrint ? 'gap-8' : 'gap-6')}>
                     <div className="space-y-1">
-                        <div className="h-7 w-28 border-b-2 border-black" />
+                        <div className={cn('border-b-2 border-black', isPrint ? 'h-7 w-28' : 'h-6 w-24')} />
                         <span className="block font-semibold text-gray-700">Class Incharge</span>
                     </div>
                     <div className="space-y-1">
-                        <div className="h-7 w-32 border-b-2 border-black" />
+                        <div className={cn('border-b-2 border-black', isPrint ? 'h-7 w-32' : 'h-6 w-28')} />
                         <span className="block font-bold text-black">Principal / Head</span>
                     </div>
                 </div>
@@ -289,7 +232,10 @@ export default function CertificatePrintModal({
         certificate?.metadata?.remarks ||
         'Has actively participated in co-curricular activities and bore good moral character.'
     );
-    const [achievement] = useState(certificate?.metadata?.achievement || '');
+    const [achievement, setAchievement] = useState(certificate?.metadata?.achievement || '');
+    const [leavingDate, setLeavingDate] = useState(
+        certificate?.metadata?.leaving_date || new Date().toISOString().split('T')[0]
+    );
     const [isSaving, setIsSaving] = useState(false);
     const [localCert, setLocalCert] = useState(certificate);
 
@@ -306,10 +252,13 @@ export default function CertificatePrintModal({
     const fatherName = student.guardian_name || 'N/A';
     const rollNo = student.roll_number || student.roll_no || 'N/A';
     const admNo = student.admission_number || 'N/A';
-    const className = student.current_enrollment?.school_class?.name || 'Class';
-    const sectionName = student.current_enrollment?.section?.name || '';
+    // Issued certificates keep the class they were issued in, even after promotion or leaving
+    const meta = localCert?.metadata || {};
+    const className = meta.class_name || student.current_enrollment?.school_class?.name || 'N/A';
+    const sectionName = meta.section_name ?? student.current_enrollment?.section?.name ?? '';
     const classSection = `${className}${sectionName ? ` (${sectionName})` : ''}`;
-    const admDate = student.admission_date || '2026-01-01';
+    const admDate = student.admission_date || 'N/A';
+    const activeSubType = localCert?.sub_type || subType;
 
     const currentPrintCount = localCert ? localCert.print_count || 1 : 1;
     const currentCopyLabel = localCert
@@ -325,11 +274,12 @@ export default function CertificatePrintModal({
     };
 
     const sharedSheetProps = {
-        schoolName: settings.school_name || 'Academic Comprehensive School Portal',
-        address: settings.address || 'Main Campus',
-        registrationNumber: settings.registration_number || 'REG-7861',
-        sessionYear: settings.current_session_year || '2026-2027',
-        certificateTitle: certificateTitles[subType] || 'Institutional Certificate',
+        subType: activeSubType,
+        schoolName: settings.school_name || 'School',
+        address: settings.address || '',
+        registrationNumber: settings.registration_number || '',
+        sessionYear: meta.session_year || student.current_enrollment?.session_year || settings.current_session_year || '',
+        certificateTitle: certificateTitles[activeSubType] || 'Institutional Certificate',
         documentNumber: localCert?.document_number || 'PENDING',
         studentName,
         fatherName,
@@ -340,7 +290,10 @@ export default function CertificatePrintModal({
         conduct,
         reason,
         remarks,
+        achievement,
+        leavingDate: meta.leaving_date || leavingDate,
         issueDate,
+        copyLabel: localCert ? currentCopyLabel : null,
     };
 
     const handlePrintAndRecord = async () => {
@@ -372,6 +325,8 @@ export default function CertificatePrintModal({
                         last_printed_at: data.last_printed_at,
                     }));
                 }
+
+                setTimeout(() => window.print(), 300);
             } else {
                 router.post(
                     route('certificates.store'),
@@ -382,27 +337,23 @@ export default function CertificatePrintModal({
                         conduct,
                         reason,
                         remarks,
-                        achievement,
+                        achievement: subType === 'merit' ? achievement : null,
+                        leaving_date: subType === 'leaving' ? leavingDate : null,
                     },
                     {
                         preserveScroll: true,
-                        onSuccess: () => {
-                            const latest = student.document_prints?.[0] || {
-                                print_count: 1,
-                                copy_label: 'ORIGINAL',
-                                sub_type: subType,
-                                issue_date: issueDate,
-                            };
-                            setLocalCert(latest);
-                            onCertificateSaved(latest);
+                        onSuccess: (page) => {
+                            const issued = page?.props?.flash?.issued_certificate;
+                            if (!issued) {
+                                return;
+                            }
+                            setLocalCert(issued);
+                            onCertificateSaved(issued);
+                            setTimeout(() => window.print(), 300);
                         },
                     }
                 );
             }
-
-            setTimeout(() => {
-                window.print();
-            }, 300);
         } catch (err) {
             console.error('Print recording failed:', err);
             window.print();
@@ -562,11 +513,45 @@ export default function CertificatePrintModal({
                                     />
                                 </div>
                             </div>
+
+                            {subType === 'merit' && (
+                                <div>
+                                    <label className="mb-1 block text-[10px] font-bold uppercase text-muted-foreground">
+                                        Achievement
+                                    </label>
+                                    <input
+                                        type="text"
+                                        value={achievement}
+                                        onChange={(e) => setAchievement(e.target.value)}
+                                        placeholder="e.g. First position in Annual Examination 2026"
+                                        className="w-full rounded-xs border border-input bg-background px-2.5 py-1.5 text-xs text-foreground"
+                                    />
+                                </div>
+                            )}
+
+                            {subType === 'leaving' && (
+                                <div className="grid grid-cols-1 items-end gap-3 sm:grid-cols-2">
+                                    <div>
+                                        <label className="mb-1 block text-[10px] font-bold uppercase text-muted-foreground">
+                                            Date of Leaving
+                                        </label>
+                                        <input
+                                            type="date"
+                                            value={leavingDate}
+                                            onChange={(e) => setLeavingDate(e.target.value)}
+                                            className="w-full rounded-xs border border-input bg-background px-2.5 py-1.5 text-xs text-foreground"
+                                        />
+                                    </div>
+                                    <p className="text-[11px] text-warning">
+                                        Issuing this marks the student inactive, so they are no longer billed or promoted.
+                                    </p>
+                                </div>
+                            )}
                         </div>
                     )}
 
                     <div className="mt-3">
-                        <CertificateModalPreview {...sharedSheetProps} />
+                        <CertificateSheet {...sharedSheetProps} />
                     </div>
                 </DialogContent>
             </Dialog>
@@ -574,7 +559,7 @@ export default function CertificatePrintModal({
             {typeof document !== 'undefined' &&
                 createPortal(
                     <div id="certificate-print-portal">
-                        <CertificatePrintSheet {...sharedSheetProps} />
+                        <CertificateSheet variant="print" {...sharedSheetProps} />
                     </div>,
                     document.body
                 )}

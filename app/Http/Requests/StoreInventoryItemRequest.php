@@ -23,6 +23,8 @@ class StoreInventoryItemRequest extends FormRequest
             'total_price' => ['nullable', 'numeric', 'min:0'],
             'purchase_date' => ['nullable', 'date'],
             'notes' => ['nullable', 'string'],
+            'record_as_expense' => ['nullable', 'boolean'],
+            'payment_method' => ['nullable', 'in:cash,bank_transfer,cheque,online'],
         ];
     }
 }

@@ -294,7 +294,7 @@ class StaffAndPayrollSeeder extends Seeder
 
         foreach ($staffProfiles as $staff) {
             DB::table('staff')->insert(array_merge($staff, [
-                'user_id' => $staff['id'] + 1, // User 2..16
+                'user_id' => null,
                 'status' => 'active',
                 'created_at' => now(),
                 'updated_at' => now(),

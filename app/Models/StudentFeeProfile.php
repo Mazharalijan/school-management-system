@@ -18,6 +18,7 @@ class StudentFeeProfile extends Model
         'school_class_id',
         'session_year',
         'base_monthly_fee',
+        'has_custom_rate',
         'monthly_discount',
         'net_monthly_fee',
         'waive_admission_fee',
@@ -33,6 +34,7 @@ class StudentFeeProfile extends Model
      */
     protected $casts = [
         'base_monthly_fee' => 'decimal:2',
+        'has_custom_rate' => 'boolean',
         'monthly_discount' => 'decimal:2',
         'net_monthly_fee' => 'decimal:2',
         'waive_admission_fee' => 'boolean',

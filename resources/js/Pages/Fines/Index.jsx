@@ -8,6 +8,8 @@ import { Badge } from '@/components/ui/badge';
 import ProfileAvatar from '@/components/ProfileAvatar';
 import Pagination from '@/components/Pagination';
 import PageHeader from '@/components/PageHeader';
+import StatCard from '@/components/StatCard';
+import StatusBadge from '@/components/StatusBadge';
 import {
     AlertCircle,
     CheckCircle2,
@@ -27,6 +29,8 @@ import ImposeFineModal from './components/ImposeFineModal';
 import CollectFineModal from './components/CollectFineModal';
 import WaiveFineModal from './components/WaiveFineModal';
 import FineReceiptModal from './components/FineReceiptModal';
+import Money from '@/components/Money';
+import ReasonDialog from '@/components/ReasonDialog';
 
 export default function FinesIndex({ fines, classes = [], stats = {}, filters = {}, settings = {} }) {
     const [search, setSearch] = useState(filters.search || '');
@@ -39,6 +43,7 @@ export default function FinesIndex({ fines, classes = [], stats = {}, filters = 
     const [isImposeOpen, setIsImposeOpen] = useState(false);
     const [collectFine, setCollectFine] = useState(null);
     const [waiveFine, setWaiveFine] = useState(null);
+    const [reverseFine, setReverseFine] = useState(null);
     const [receiptFine, setReceiptFine] = useState(null);
 
     const handleFilterChange = (params) => {
@@ -89,7 +94,7 @@ export default function FinesIndex({ fines, classes = [], stats = {}, filters = 
     };
 
     return (
-        <AppLayout>
+        <AppLayout title="Student Fines">
             <Head title="Student Fines & Penalties" />
 
             <div className="space-y-6">
@@ -102,79 +107,24 @@ export default function FinesIndex({ fines, classes = [], stats = {}, filters = 
                     onButtonClick={() => setIsImposeOpen(true)}
                 >
                     {stats.include_in_financial_flow ? (
-                        <Badge className="bg-emerald-100 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-800 text-[11px] gap-1">
+                        <Badge variant="success" className="gap-1">
                             <Coins className="w-3.5 h-3.5" />
                             Active in P&amp;L Flow
                         </Badge>
                     ) : (
-                        <Badge className="bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 border border-amber-300 dark:border-amber-800 text-[11px] gap-1">
+                        <Badge variant="warning" className="gap-1">
                             <Clock className="w-3.5 h-3.5" />
                             Excluded from P&amp;L Flow
                         </Badge>
                     )}
                 </PageHeader>
 
-                {/* 4 Top KPI Stat Cards */}
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-                    <Card className="border-border bg-card text-card-foreground shadow-xs">
-                        <CardContent className="p-4">
-                            <div className="flex items-center justify-between text-muted-foreground">
-                                <span className="text-[11px] font-bold uppercase tracking-wider">Total Imposed</span>
-                                <AlertCircle className="w-4 h-4 text-primary" />
-                            </div>
-                            <div className="mt-2 flex items-baseline justify-between">
-                                <span className="text-xl font-black font-mono text-foreground">
-                                    Rs. {Number(stats.total_fines_amount || 0).toLocaleString()}
-                                </span>
-                                <span className="text-xs text-muted-foreground">{stats.total_fines_count || 0} Fines</span>
-                            </div>
-                        </CardContent>
-                    </Card>
-
-                    <Card className="border-border bg-card text-card-foreground shadow-xs">
-                        <CardContent className="p-4">
-                            <div className="flex items-center justify-between text-muted-foreground">
-                                <span className="text-[11px] font-bold uppercase tracking-wider text-emerald-600 dark:text-emerald-400">Total Collected</span>
-                                <CheckCircle2 className="w-4 h-4 text-emerald-500" />
-                            </div>
-                            <div className="mt-2 flex items-baseline justify-between">
-                                <span className="text-xl font-black font-mono text-emerald-600 dark:text-emerald-400">
-                                    Rs. {Number(stats.total_collected_amount || 0).toLocaleString()}
-                                </span>
-                                <span className="text-xs text-emerald-600 dark:text-emerald-400 font-semibold">Settled</span>
-                            </div>
-                        </CardContent>
-                    </Card>
-
-                    <Card className="border-border bg-card text-card-foreground shadow-xs">
-                        <CardContent className="p-4">
-                            <div className="flex items-center justify-between text-muted-foreground">
-                                <span className="text-[11px] font-bold uppercase tracking-wider text-amber-600 dark:text-amber-400">Pending Collection</span>
-                                <Clock className="w-4 h-4 text-amber-500" />
-                            </div>
-                            <div className="mt-2 flex items-baseline justify-between">
-                                <span className="text-xl font-black font-mono text-amber-600 dark:text-amber-400">
-                                    Rs. {Number(stats.total_pending_amount || 0).toLocaleString()}
-                                </span>
-                                <span className="text-xs text-amber-600 dark:text-amber-400 font-semibold">Unpaid</span>
-                            </div>
-                        </CardContent>
-                    </Card>
-
-                    <Card className="border-border bg-card text-card-foreground shadow-xs">
-                        <CardContent className="p-4">
-                            <div className="flex items-center justify-between text-muted-foreground">
-                                <span className="text-[11px] font-bold uppercase tracking-wider text-purple-600 dark:text-purple-400">Waived / Excused</span>
-                                <ShieldCheck className="w-4 h-4 text-purple-500" />
-                            </div>
-                            <div className="mt-2 flex items-baseline justify-between">
-                                <span className="text-xl font-black font-mono text-purple-600 dark:text-purple-400">
-                                    Rs. {Number(stats.total_waived_amount || 0).toLocaleString()}
-                                </span>
-                                <span className="text-xs text-muted-foreground">Excused</span>
-                            </div>
-                        </CardContent>
-                    </Card>
+                {/* KPI Stat Cards */}
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+                    <StatCard label="Total Imposed" icon={AlertCircle} tone="primary" value={<Money value={stats.total_fines_amount} decimals={0} />} hint={`${stats.total_fines_count || 0} fines`} />
+                    <StatCard label="Total Collected" icon={CheckCircle2} tone="success" value={<Money value={stats.total_collected_amount} decimals={0} />} hint="Settled" />
+                    <StatCard label="Pending Collection" icon={Clock} tone="warning" value={<Money value={stats.total_pending_amount} decimals={0} />} hint="Unpaid" />
+                    <StatCard label="Waived / Excused" icon={ShieldCheck} tone="info" value={<Money value={stats.total_waived_amount} decimals={0} />} hint="Excused" />
                 </div>
 
                 {/* Filter Toolbar */}
@@ -327,29 +277,17 @@ export default function FinesIndex({ fines, classes = [], stats = {}, filters = 
 
                                                 <td className="p-3 text-right">
                                                     <span className="font-mono font-bold text-foreground block">
-                                                        Rs. {Number(fine.amount).toFixed(2)}
+                                                        <Money value={fine.amount} />
                                                     </span>
                                                     {isPaid && (
                                                         <span className="text-[10px] text-emerald-600 font-mono">
-                                                            Paid: Rs. {Number(fine.paid_amount || fine.amount).toFixed(2)}
+                                                            Paid: <Money value={fine.paid_amount || fine.amount} />
                                                         </span>
                                                     )}
                                                 </td>
 
                                                 <td className="p-3 text-center">
-                                                    {isPaid ? (
-                                                        <Badge className="bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300 border-emerald-300 text-[10px]">
-                                                            Paid
-                                                        </Badge>
-                                                    ) : isWaived ? (
-                                                        <Badge className="bg-purple-100 text-purple-800 dark:bg-purple-950/60 dark:text-purple-300 border-purple-300 text-[10px]">
-                                                            Waived
-                                                        </Badge>
-                                                    ) : (
-                                                        <Badge className="bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300 border-amber-300 text-[10px]">
-                                                            Pending
-                                                        </Badge>
-                                                    )}
+                                                    <StatusBadge status={fine.status} label={fine.status === 'unpaid' ? 'Pending' : undefined} className="text-[10px]" />
                                                 </td>
 
                                                 <td className="p-3">
@@ -396,7 +334,19 @@ export default function FinesIndex({ fines, classes = [], stats = {}, filters = 
                                                             </Button>
                                                         )}
 
-                                                        {isUnpaid && (
+                                                        {isPaid && !fine.fee_invoice_id && (
+                                                            <Button
+                                                                size="sm"
+                                                                variant="outline"
+                                                                onClick={() => setReverseFine(fine)}
+                                                                className="h-7 px-2 text-xs font-semibold text-destructive border-border hover:bg-muted whitespace-nowrap shrink-0"
+                                                                title="Reverse this collection (entered by mistake)"
+                                                            >
+                                                                Reverse
+                                                            </Button>
+                                                        )}
+
+                                                        {(isUnpaid || fine.status === 'invoiced') && (
                                                             <Button
                                                                 size="sm"
                                                                 variant="outline"
@@ -463,6 +413,16 @@ export default function FinesIndex({ fines, classes = [], stats = {}, filters = 
                     fine={waiveFine}
                 />
             )}
+
+            <ReasonDialog
+                open={Boolean(reverseFine)}
+                onClose={() => setReverseFine(null)}
+                url={reverseFine ? route('fines.reverse', reverseFine.id) : ''}
+                title={`Reverse fine collection ${reverseFine?.receipt_no || ''}`}
+                description="The fine becomes unpaid again and its amount leaves revenue for that date."
+                confirmLabel="Reverse Collection"
+                placeholder="e.g. Collected from the wrong student"
+            />
 
             {receiptFine && (
                 <FineReceiptModal

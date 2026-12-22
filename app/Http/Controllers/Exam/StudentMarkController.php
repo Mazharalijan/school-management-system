@@ -30,7 +30,10 @@ class StudentMarkController extends Controller
         $sessions = ExamSession::orderByDesc('id')->get();
         $classes = SchoolClass::with('sections')->orderBy('numeric_value')->get();
 
-        $selectedSessionId = (int) ($request->query('exam_session_id') ?: $sessions->first()?->id ?: 1);
+        $selectedSessionId = (int) ($request->query('exam_session_id')
+            ?: ExamSession::whereHas('results')->orderByDesc('id')->value('id')
+            ?: $sessions->first()?->id
+            ?: 1);
         $selectedClassId = (int) ($request->query('school_class_id') ?: $classes->first()?->id ?: 1);
         $selectedSectionId = $request->query('section_id') ? (int) $request->query('section_id') : null;
 

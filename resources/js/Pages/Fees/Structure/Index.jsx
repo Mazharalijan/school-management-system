@@ -1,7 +1,9 @@
 import React, { useState, useEffect } from 'react';
-import { Head, useForm, router } from '@inertiajs/react';
+import { Head, useForm, router, usePage } from '@inertiajs/react';
+import Money from '@/components/Money';
 
 export default function Index({ classes, feeHeads, structures, filters }) {
+    const currencySymbol = usePage().props.system_settings?.currency_symbol || 'Rs.';
     const [selectedClass, setSelectedClass] = useState(filters.school_class_id || '');
     const [sessionYear, setSessionYear] = useState(filters.session_year || '2026-2027');
 
@@ -96,14 +98,14 @@ export default function Index({ classes, feeHeads, structures, filters }) {
                                         <div className="w-48">
                                             <div className="relative rounded-xs shadow-xs">
                                                 <div className="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3">
-                                                    <span className="text-muted-foreground sm:text-sm">$</span>
+                                                    <span className="text-muted-foreground text-xs">{currencySymbol}</span>
                                                 </div>
                                                 <input
                                                     type="number"
                                                     step="0.01"
                                                     value={feeItem.amount}
                                                     onChange={(e) => handleAmountChange(index, e.target.value)}
-                                                    className="w-full pl-7 pr-3 py-1.5 rounded-xs border border-input focus:ring-ring focus:border-ring text-right bg-background text-foreground dark:bg-card"
+                                                    className="w-full pl-10 pr-3 py-1.5 rounded-xs border border-input focus:ring-ring focus:border-ring text-right bg-background text-foreground dark:bg-card"
                                                 />
                                             </div>
                                         </div>
@@ -114,7 +116,15 @@ export default function Index({ classes, feeHeads, structures, filters }) {
 
                         <div className="flex justify-between items-center pt-4 border-t border-border">
                             <div className="text-sm font-medium text-foreground">
-                                Total Monthly Allocation: <span className="text-indigo-600 dark:text-indigo-400 font-bold">${data.fees.reduce((sum, item) => sum + parseFloat(item.amount || 0), 0).toFixed(2)}</span>
+                                Monthly Fee (recurring heads):{' '}
+                                <span className="text-indigo-600 dark:text-indigo-400 font-bold">
+                                    <Money
+                                        value={data.fees
+                                            .filter((item) => feeHeads.find((h) => h.id === item.fee_head_id)?.type === 'recurring')
+                                            .reduce((sum, item) => sum + parseFloat(item.amount || 0), 0)}
+                                    />
+                                </span>
+                                <p className="text-xs text-muted-foreground font-normal mt-0.5">One-time fees are billed once per session. Set a fee to 0 to remove it from this class.</p>
                             </div>
                             <button
                                 type="submit"

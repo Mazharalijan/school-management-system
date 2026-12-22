@@ -21,6 +21,7 @@ class StudentFine extends Model
         'fine_date',
         'status',
         'receipt_no',
+        'reversal_count',
         'paid_date',
         'payment_method',
         'fee_invoice_id',

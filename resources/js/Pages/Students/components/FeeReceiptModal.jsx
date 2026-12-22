@@ -6,6 +6,7 @@ import { Badge } from '@/components/ui/badge';
 import ProfileAvatar from '@/components/ProfileAvatar';
 import { Printer, FileText, Receipt, CheckCircle2 } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import PrintableArea from '@/components/print/PrintableArea';
 
 const STATUS_COLORS = {
     paid:            'bg-emerald-100 text-emerald-800',
@@ -430,9 +431,9 @@ export default function FeeReceiptModal({ isOpen, onClose, receipt }) {
                 </div>
 
                 {/* Preview */}
-                <div className="mt-4 flex justify-center">
+                <PrintableArea className="mt-4 flex justify-center" page={printerType === 'mini' ? '80mm 297mm' : 'A4 portrait'} margin={printerType === 'mini' ? '3mm' : '10mm'}>
                     {printerType === 'mini' ? <MiniReceipt /> : <StandardReceipt />}
-                </div>
+                </PrintableArea>
             </DialogContent>
         </Dialog>
     );

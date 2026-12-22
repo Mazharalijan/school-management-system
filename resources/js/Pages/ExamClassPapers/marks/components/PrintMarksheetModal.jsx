@@ -3,6 +3,7 @@ import React, { useState } from 'react';
 import { Printer, X, UserCheck, GraduationCap, Calendar, FileText } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import ProfileAvatar from '@/components/ProfileAvatar';
+import PrintableArea from '@/components/print/PrintableArea';
 
 export default function PrintMarksheetModal({
   isOpen,
@@ -71,7 +72,8 @@ export default function PrintMarksheetModal({
         </div>
 
         {/* Print Preview Canvas */}
-        <div className="p-6 overflow-y-auto flex-1 bg-card text-card-foreground print:bg-white print:text-black print:p-0 print:overflow-visible">
+        <PrintableArea className="p-6 overflow-y-auto flex-1 bg-card text-card-foreground" page="A4 landscape" margin="8mm">
+          <div className="print:bg-white print:text-black">
           <div className="border border-border print:border-none p-8 rounded-sm print:p-0">
             
             {/* Header Document Metadata */}
@@ -82,7 +84,7 @@ export default function PrintMarksheetModal({
 
             <div className="grid grid-cols-2 gap-4 text-xs font-semibold mb-6 text-foreground print:text-black bg-muted/40 p-3 rounded-xs border border-border print:bg-transparent print:border-none">
               <div>
-                <p><span className="text-muted-foreground print:text-gray-500">Class & Section:</span> <strong>{classDetails?.name} ({classDetails?.section})</strong></p>
+                <p><span className="text-muted-foreground print:text-gray-500">Class & Section:</span> <strong>{classDetails?.name}{classDetails?.section ? ` (${classDetails.section})` : ''}</strong></p>
                 <p className="mt-1"><span className="text-muted-foreground print:text-gray-500">Total Students:</span> <strong>{students.length}</strong></p>
               </div>
               <div className="text-right">
@@ -146,7 +148,8 @@ export default function PrintMarksheetModal({
             </div>
 
           </div>
-        </div>
+          </div>
+        </PrintableArea>
 
       </div>
     </div>

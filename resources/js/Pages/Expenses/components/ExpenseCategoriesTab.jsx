@@ -1,10 +1,25 @@
 import React from 'react';
+import { router } from '@inertiajs/react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { FolderPlus, Layers, FileSpreadsheet } from 'lucide-react';
 
-export default function ExpenseCategoriesTab({ categories = [], onOpenCreateCategory }) {
+export default function ExpenseCategoriesTab({ categories = [], onOpenCreateCategory, onEditCategory }) {
+    const toggleActive = (cat) => {
+        router.put(
+            route('expenses.categories.update', cat.id),
+            { name: cat.name, description: cat.description, is_active: !cat.is_active },
+            { preserveScroll: true }
+        );
+    };
+
+    const deleteCategory = (cat) => {
+        if (confirm(`Delete the category "${cat.name}"?`)) {
+            router.delete(route('expenses.categories.destroy', cat.id), { preserveScroll: true });
+        }
+    };
+
     return (
         <div className="space-y-6">
             <div className="flex justify-between items-center">
@@ -32,9 +47,11 @@ export default function ExpenseCategoriesTab({ categories = [], onOpenCreateCate
                                     {cat.code}
                                 </span>
                             </div>
-                            <Badge className="bg-emerald-100 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-800 text-[10px]">
-                                Active
-                            </Badge>
+                            {cat.is_active ? (
+                                <Badge variant="success" className="text-[10px]">Active</Badge>
+                            ) : (
+                                <Badge variant="outline" className="text-[10px] text-muted-foreground">Inactive</Badge>
+                            )}
                         </CardHeader>
                         <CardContent className="p-4 space-y-3">
                             <p className="text-xs text-muted-foreground line-clamp-2 min-h-[32px]">
@@ -45,6 +62,19 @@ export default function ExpenseCategoriesTab({ categories = [], onOpenCreateCate
                                 <Badge variant="outline" className="font-mono font-bold text-foreground bg-muted border-border">
                                     {cat.expenses_count ?? 0} Vouchers
                                 </Badge>
+                            </div>
+                            <div className="flex justify-end gap-1.5 pt-1">
+                                <Button size="sm" variant="ghost" className="h-7 text-xs" onClick={() => onEditCategory(cat)}>
+                                    Edit
+                                </Button>
+                                <Button size="sm" variant="ghost" className="h-7 text-xs" onClick={() => toggleActive(cat)}>
+                                    {cat.is_active ? 'Deactivate' : 'Activate'}
+                                </Button>
+                                {(cat.expenses_count ?? 0) === 0 && (
+                                    <Button size="sm" variant="ghost" className="h-7 text-xs text-destructive" onClick={() => deleteCategory(cat)}>
+                                        Delete
+                                    </Button>
+                                )}
                             </div>
                         </CardContent>
                     </Card>

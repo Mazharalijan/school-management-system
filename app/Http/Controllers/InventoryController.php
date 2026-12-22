@@ -5,7 +5,9 @@ namespace App\Http\Controllers;
 use App\Http\Requests\AllocateAssetRequest;
 use App\Http\Requests\ReportDamagedAssetRequest;
 use App\Http\Requests\StoreInventoryItemRequest;
+use App\Http\Requests\UpdateInventoryItemRequest;
 use App\Models\InventoryCategory;
+use App\Models\InventoryItem;
 use App\Models\Staff;
 use App\Services\InventoryService;
 use Illuminate\Http\RedirectResponse;
@@ -40,9 +42,27 @@ class InventoryController extends Controller
 
     public function store(StoreInventoryItemRequest $request): RedirectResponse
     {
-        $this->inventoryService->createItem($request->validated());
+        $this->inventoryService->createItem($request->validated(), auth()->id());
 
         return redirect()->back()->with('success', 'Inventory item created successfully.');
+    }
+
+    public function update(UpdateInventoryItemRequest $request, InventoryItem $item): RedirectResponse
+    {
+        $this->inventoryService->updateItem($item, $request->validated());
+
+        return redirect()->back()->with('success', 'Inventory item updated.');
+    }
+
+    public function destroy(InventoryItem $item): RedirectResponse
+    {
+        try {
+            $this->inventoryService->deleteItem($item);
+        } catch (\Exception $e) {
+            return redirect()->back()->with('error', $e->getMessage());
+        }
+
+        return redirect()->back()->with('success', 'Inventory item deleted, with its purchase expense.');
     }
 
     public function allocate(AllocateAssetRequest $request): RedirectResponse

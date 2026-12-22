@@ -3,10 +3,13 @@
 namespace App\Http\Controllers;
 
 use App\Models\SchoolClass;
+use App\Models\Student;
 use App\Models\StudentDocumentPrint;
+use App\Services\DocumentNumberService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -67,6 +70,11 @@ class CertificateController extends Controller
             'leaving_date' => 'nullable|date',
         ]);
 
+        $student = Student::with(['current_enrollment.school_class', 'current_enrollment.section'])
+            ->findOrFail($validated['student_id']);
+        $enrollment = $student->current_enrollment;
+        $isLeaving = $validated['sub_type'] === 'leaving';
+
         $prefixMap = [
             'leaving' => 'SLC',
             'character' => 'CC',
@@ -82,40 +90,58 @@ class CertificateController extends Controller
         ];
 
         $prefix = $prefixMap[$validated['sub_type']] ?? 'CERT';
-        $year = date('Y');
-        $randomSeq = str_pad((string) (StudentDocumentPrint::count() + 1), 4, '0', STR_PAD_LEFT);
-        $documentNumber = "{$prefix}-{$year}-{$randomSeq}";
 
-        $document = StudentDocumentPrint::create([
-            'student_id' => $validated['student_id'],
-            'document_type' => 'certificate',
-            'sub_type' => $validated['sub_type'],
-            'document_number' => $documentNumber,
-            'title' => $titleMap[$validated['sub_type']] ?? 'Certificate',
-            'issue_date' => $validated['issue_date'],
-            'metadata' => [
-                'conduct' => $validated['conduct'] ?? 'Good',
-                'reason' => $validated['reason'] ?? '',
-                'remarks' => $validated['remarks'] ?? '',
-                'achievement' => $validated['achievement'] ?? '',
-                'leaving_date' => $validated['leaving_date'] ?? null,
-            ],
-            'print_count' => 1,
-            'last_printed_at' => now(),
-            'created_by' => auth()->id(),
-        ]);
+        $document = DB::transaction(function () use ($validated, $student, $enrollment, $isLeaving, $prefix, $titleMap) {
+            $document = StudentDocumentPrint::create([
+                'student_id' => $validated['student_id'],
+                'document_type' => 'certificate',
+                'sub_type' => $validated['sub_type'],
+                'document_number' => DocumentNumberService::placeholder(),
+                'title' => $titleMap[$validated['sub_type']] ?? 'Certificate',
+                'issue_date' => $validated['issue_date'],
+                'metadata' => [
+                    'conduct' => $validated['conduct'] ?? 'Good',
+                    'reason' => $validated['reason'] ?? '',
+                    'remarks' => $validated['remarks'] ?? '',
+                    'achievement' => $validated['achievement'] ?? '',
+                    'leaving_date' => $isLeaving ? ($validated['leaving_date'] ?? $validated['issue_date']) : null,
+                    'class_name' => $enrollment?->school_class?->name,
+                    'section_name' => $enrollment?->section?->name,
+                    'session_year' => $enrollment?->session_year,
+                ],
+                'print_count' => 1,
+                'last_printed_at' => now(),
+                'created_by' => auth()->id(),
+            ]);
 
-        // Record the initial 1st print (ORIGINAL)
-        $document->printLogs()->create([
-            'print_number' => 1,
-            'printer_type' => 'standard',
-            'copy_label' => 'ORIGINAL',
-            'printed_by' => auth()->id(),
-            'printed_at' => now(),
-            'notes' => 'Initial Certificate Issuance',
-        ]);
+            DocumentNumberService::assign($document, 'document_number', $prefix, now()->format('Y'), 4);
 
-        return redirect()->back()->with('success', "Certificate {$documentNumber} issued successfully.");
+            // Record the initial 1st print (ORIGINAL)
+            $document->printLogs()->create([
+                'print_number' => 1,
+                'printer_type' => 'standard',
+                'copy_label' => 'ORIGINAL',
+                'printed_by' => auth()->id(),
+                'printed_at' => now(),
+                'notes' => 'Initial Certificate Issuance',
+            ]);
+
+            // A leaving certificate means the student has left: stop billing and promoting them
+            if ($isLeaving && $student->status === 'active') {
+                $student->update(['status' => 'inactive']);
+            }
+
+            return $document;
+        });
+
+        $message = "Certificate {$document->document_number} issued successfully.";
+        if ($isLeaving) {
+            $message .= " {$student->full_name} is now marked inactive and will no longer be billed or promoted.";
+        }
+
+        return redirect()->back()
+            ->with('success', $message)
+            ->with('issued_certificate', $document->fresh()->toArray());
     }
 
     public function recordPrint(Request $request, StudentDocumentPrint $certificate): JsonResponse

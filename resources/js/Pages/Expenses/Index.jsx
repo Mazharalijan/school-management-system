@@ -38,6 +38,7 @@ export default function Index({
     const [isExpenseModalOpen, setIsExpenseModalOpen] = useState(false);
     const [editingExpense, setEditingExpense] = useState(null);
     const [isCategoryModalOpen, setIsCategoryModalOpen] = useState(false);
+    const [editingCategory, setEditingCategory] = useState(null);
     const [isPrintPnlModalOpen, setIsPrintPnlModalOpen] = useState(false);
 
     // Date Range Presets
@@ -255,7 +256,14 @@ export default function Index({
                     <TabsContent value="categories">
                         <ExpenseCategoriesTab
                             categories={categories}
-                            onOpenCreateCategory={() => setIsCategoryModalOpen(true)}
+                            onOpenCreateCategory={() => {
+                                setEditingCategory(null);
+                                setIsCategoryModalOpen(true);
+                            }}
+                            onEditCategory={(cat) => {
+                                setEditingCategory(cat);
+                                setIsCategoryModalOpen(true);
+                            }}
                         />
                     </TabsContent>
                 </Tabs>
@@ -272,7 +280,11 @@ export default function Index({
 
             <CategoryFormModal
                 isOpen={isCategoryModalOpen}
-                onClose={() => setIsCategoryModalOpen(false)}
+                onClose={() => {
+                    setIsCategoryModalOpen(false);
+                    setEditingCategory(null);
+                }}
+                category={editingCategory}
             />
 
             <PrintPnlModal

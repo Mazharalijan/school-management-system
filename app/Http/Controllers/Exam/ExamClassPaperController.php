@@ -15,6 +15,7 @@ use App\Models\ExamSession;
 use App\Models\QuestionBank;
 use App\Models\SchoolClass;
 use App\Models\Subject;
+use App\Models\SystemSetting;
 use App\Services\Exam\ExamClassPaperService;
 use App\Services\Exam\MarksAndResultService;
 use Illuminate\Http\RedirectResponse;
@@ -76,7 +77,10 @@ class ExamClassPaperController extends Controller
             ->get();
 
         // Load Marks Entry & Evaluation Data
-        $selectedSessionId = (int) ($request->get('exam_session_id') ?: $examSessions->first()?->id ?: 1);
+        $selectedSessionId = (int) ($request->get('exam_session_id')
+            ?: ExamSession::whereHas('results')->orderByDesc('id')->value('id')
+            ?: $examSessions->first()?->id
+            ?: 1);
         $selectedClassId = (int) ($request->get('school_class_id') ?: $classes->first()?->id ?: 1);
         $selectedSectionId = $request->get('section_id') ? (int) $request->get('section_id') : null;
 
@@ -227,22 +231,27 @@ class ExamClassPaperController extends Controller
             'sections.questions.questionBank',
         ]);
 
-        $paper = $examClassPaper;
-
-        return view('prints.exam-paper-single', compact('paper'));
+        return view('prints.exam-paper-single', [
+            'paper' => $examClassPaper,
+            'settings' => SystemSetting::first(),
+        ]);
     }
 
     public function bulkPrint(Request $request)
     {
-        $ids = explode(',', $request->get('ids', ''));
+        $ids = array_filter(array_map('intval', explode(',', (string) $request->get('ids', ''))));
 
         $papers = ExamClassPaper::with([
             'schoolClass',
             'subject',
+            'examSession',
             'sections.questions.questionBank',
         ])->whereIn('id', $ids)->get();
 
-        return view('prints.exam-paper-bulk', compact('papers'));
+        return view('prints.exam-paper-bulk', [
+            'papers' => $papers,
+            'settings' => SystemSetting::first(),
+        ]);
     }
 
     public function markPrinted(BulkPrintPapersRequest $request): RedirectResponse

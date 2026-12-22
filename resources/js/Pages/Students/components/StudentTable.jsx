@@ -5,6 +5,7 @@ import Pagination from '@/components/Pagination'; // Adjust path if needed
 import { Badge } from '@/components/ui/badge';
 import ProfileAvatar from '@/components/ProfileAvatar';
 import { Eye, Pencil, Receipt, Trash2, Phone } from 'lucide-react';
+import StatusBadge from '@/components/StatusBadge';
 
 export default function StudentTable({
     students, // Can be paginated object or array
@@ -88,15 +89,7 @@ export default function StudentTable({
         {
             header: 'Status',
             render: (student) => (
-                <Badge
-                    className={
-                        student.status === 'active'
-                            ? 'bg-emerald-100 dark:bg-emerald-950/70 text-emerald-800 dark:text-emerald-300 hover:bg-emerald-100 dark:hover:bg-emerald-950/70 border-0'
-                            : 'bg-amber-100 dark:bg-amber-950/70 text-amber-800 dark:text-amber-300 hover:bg-amber-100 dark:hover:bg-amber-950/70 border-0'
-                    }
-                >
-                    {student.status}
-                </Badge>
+                <StatusBadge status={student.status} />
             ),
         },
         {

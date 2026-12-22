@@ -380,8 +380,9 @@ export default function MarksEntryGrid({
                       <td className="py-2.5 px-2 text-center">
                         <TableActionButton
                           icon={FileCheck}
-                          title="Print DMC Marksheet"
+                          title={student.result ? 'Print DMC Marksheet' : 'Save marks and prepare results before printing a DMC'}
                           variant="primary"
+                          disabled={!student.result}
                           onClick={() => onOpenDmc(student)}
                         />
                       </td>

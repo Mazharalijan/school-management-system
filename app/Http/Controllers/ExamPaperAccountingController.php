@@ -9,6 +9,7 @@ use App\Models\SchoolClass;
 use App\Models\Student;
 use App\Models\StudentEnrollment;
 use App\Models\SystemSetting;
+use App\Services\DocumentNumberService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
@@ -169,8 +170,10 @@ class ExamPaperAccountingController extends Controller
             'notes' => ['nullable', 'string', 'max:255'],
         ]);
 
+        // Only students still studying here; those who have left are not charged
         $enrollments = StudentEnrollment::where('school_class_id', $validated['school_class_id'])
             ->where('is_current', true)
+            ->whereHas('student', fn ($q) => $q->where('status', 'active'))
             ->get();
 
         if ($enrollments->isEmpty()) {
@@ -213,16 +216,25 @@ class ExamPaperAccountingController extends Controller
             'amount' => ['required', 'numeric', 'min:1'],
             'notes' => ['nullable', 'string', 'max:255'],
             'collect_now' => ['nullable', 'boolean'],
-            'payment_method' => ['required_if:collect_now,true', 'nullable', 'string'],
+            'payment_method' => ['required_if:collect_now,true', 'nullable', 'string', 'in:cash,bank_transfer,online,other'],
+            'paid_date' => ['nullable', 'date', 'before_or_equal:today'],
         ]);
 
         $student = Student::with('current_enrollment')->findOrFail($validated['student_id']);
         $schoolClassId = $student->current_enrollment?->school_class_id;
 
         $collectNow = ! empty($validated['collect_now']);
-        $receiptNo = $collectNow ? 'PMR-'.date('Ymd').'-'.str_pad((string) rand(100, 9999), 4, '0', STR_PAD_LEFT) : null;
+        $paidDate = $validated['paid_date'] ?? now()->toDateString();
 
-        ExamPaperFee::updateOrCreate(
+        $existing = ExamPaperFee::where('exam_session_id', $validated['exam_session_id'])
+            ->where('student_id', $student->id)
+            ->first();
+
+        if ($existing?->status === 'paid') {
+            return redirect()->back()->with('error', 'This student has already paid the paper fee for this exam session.');
+        }
+
+        $paperFee = ExamPaperFee::updateOrCreate(
             [
                 'exam_session_id' => $validated['exam_session_id'],
                 'student_id' => $student->id,
@@ -232,13 +244,17 @@ class ExamPaperAccountingController extends Controller
                 'amount' => $validated['amount'],
                 'paid_amount' => $collectNow ? $validated['amount'] : 0.00,
                 'status' => $collectNow ? 'paid' : 'unpaid',
-                'receipt_no' => $receiptNo,
-                'paid_date' => $collectNow ? now()->toDateString() : null,
+                'receipt_no' => null,
+                'paid_date' => $collectNow ? $paidDate : null,
                 'payment_method' => $collectNow ? ($validated['payment_method'] ?? 'cash') : null,
                 'notes' => $validated['notes'] ?? 'Term Exam Paper Fee',
                 'created_by' => auth()->id(),
             ]
         );
+
+        if ($collectNow) {
+            $paperFee->update(['receipt_no' => DocumentNumberService::collectionNumber($paperFee, 'PMR', $paidDate, (int) $paperFee->reversal_count)]);
+        }
 
         return redirect()->back()->with('success', 'Student paper fee assigned successfully.');
     }
@@ -254,10 +270,10 @@ class ExamPaperAccountingController extends Controller
 
         $validated = $request->validate([
             'payment_method' => ['required', 'string', 'in:cash,bank_transfer,online,other'],
-            'paid_date' => ['required', 'date'],
+            'paid_date' => ['required', 'date', 'before_or_equal:today'],
         ]);
 
-        $receiptNo = 'PMR-'.date('Ymd').'-'.str_pad((string) $paperFee->id, 4, '0', STR_PAD_LEFT);
+        $receiptNo = DocumentNumberService::collectionNumber($paperFee, 'PMR', $validated['paid_date'], (int) $paperFee->reversal_count);
 
         $paperFee->update([
             'status' => 'paid',
@@ -268,6 +284,32 @@ class ExamPaperAccountingController extends Controller
         ]);
 
         return redirect()->back()->with('success', "Exam paper fee collected. Receipt: {$receiptNo}");
+    }
+
+    /**
+     * Undo a paper fee collection entered by mistake; the charge becomes unpaid again.
+     */
+    public function reverseFeeCollection(Request $request, ExamPaperFee $paperFee): RedirectResponse
+    {
+        $validated = $request->validate([
+            'reason' => ['required', 'string', 'min:3', 'max:255'],
+        ]);
+
+        if ($paperFee->status !== 'paid') {
+            return redirect()->back()->with('error', 'Only a collected paper fee can be reversed.');
+        }
+
+        $paperFee->update([
+            'status' => 'unpaid',
+            'paid_amount' => 0,
+            'paid_date' => null,
+            'payment_method' => null,
+            'notes' => trim(($paperFee->notes ? $paperFee->notes.' | ' : '')."Collection {$paperFee->receipt_no} reversed: {$validated['reason']}"),
+            'receipt_no' => null,
+            'reversal_count' => (int) $paperFee->reversal_count + 1,
+        ]);
+
+        return redirect()->back()->with('success', 'Paper fee collection reversed. The fee is unpaid again.');
     }
 
     /**
@@ -315,6 +357,27 @@ class ExamPaperAccountingController extends Controller
         ]);
 
         return redirect()->back()->with('success', 'Exam paper expense logged successfully.');
+    }
+
+    /**
+     * Correct an exam paper expense.
+     */
+    public function updateExpense(Request $request, ExamPaperExpense $expense): RedirectResponse
+    {
+        $validated = $request->validate([
+            'title' => ['required', 'string', 'max:255'],
+            'category' => ['required', 'in:printing,stationery,typing_composing,marking_evaluation,other'],
+            'amount' => ['required', 'numeric', 'min:0.01'],
+            'expense_date' => ['required', 'date'],
+            'vendor_name' => ['nullable', 'string', 'max:255'],
+            'invoice_bill_no' => ['nullable', 'string', 'max:100'],
+            'payment_method' => ['required', 'string', 'max:50'],
+            'notes' => ['nullable', 'string', 'max:500'],
+        ]);
+
+        $expense->update($validated);
+
+        return redirect()->back()->with('success', 'Exam paper expense updated.');
     }
 
     /**

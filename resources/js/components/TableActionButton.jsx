@@ -7,6 +7,7 @@ export default function TableActionButton({
     title,
     icon: Icon,
     variant = 'default', // 'default' | 'primary' | 'danger'
+    disabled = false,
 }) {
     const variantStyles = {
         default: 'text-muted-foreground hover:text-foreground hover:bg-muted',
@@ -21,6 +22,7 @@ export default function TableActionButton({
             title={title}
             className={cn("h-8 w-8 shrink-0 transition-colors", variantStyles[variant] || variantStyles.default)}
             onClick={onClick}
+            disabled={disabled}
         >
             <Icon className="h-4 w-4" />
         </Button>

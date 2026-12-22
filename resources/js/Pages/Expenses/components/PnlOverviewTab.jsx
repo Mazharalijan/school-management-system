@@ -17,6 +17,7 @@ import {
     AlertCircle,
     Receipt
 } from 'lucide-react';
+import Money from '@/components/Money';
 
 export default function PnlOverviewTab({ summary, onOpenPrint }) {
     if (!summary) return null;
@@ -45,7 +46,7 @@ export default function PnlOverviewTab({ summary, onOpenPrint }) {
                         </div>
                         <div className="mt-2">
                             <span className="text-xl font-black text-foreground font-mono">
-                                Rs. {Number(summary.revenue?.total || 0).toLocaleString('en-US', { minimumFractionDigits: 2 })}
+                                <Money value={summary.revenue?.total || 0} />
                             </span>
                         </div>
                         <p className="text-[11px] text-muted-foreground mt-1 flex items-center gap-1">
@@ -68,7 +69,7 @@ export default function PnlOverviewTab({ summary, onOpenPrint }) {
                         </div>
                         <div className="mt-2">
                             <span className="text-xl font-black text-foreground font-mono">
-                                Rs. {Number(summary.expenses?.operating_total || 0).toLocaleString('en-US', { minimumFractionDigits: 2 })}
+                                <Money value={summary.expenses?.operating_total || 0} />
                             </span>
                         </div>
                         <p className="text-[11px] text-muted-foreground mt-1">
@@ -91,11 +92,11 @@ export default function PnlOverviewTab({ summary, onOpenPrint }) {
                         </div>
                         <div className="mt-2">
                             <span className="text-xl font-black text-foreground font-mono">
-                                Rs. {Number(summary.expenses?.payroll_total || 0).toLocaleString('en-US', { minimumFractionDigits: 2 })}
+                                <Money value={summary.expenses?.payroll_total || 0} />
                             </span>
                         </div>
                         <p className="text-[11px] text-muted-foreground mt-1">
-                            Advances: Rs. {Number(summary.expenses?.advances_issued || 0).toLocaleString('en-US')}
+                            Includes advances: <Money value={summary.expenses?.advances_issued || 0} decimals={0} />
                         </p>
                     </CardContent>
                 </Card>
@@ -120,8 +121,8 @@ export default function PnlOverviewTab({ summary, onOpenPrint }) {
                         </div>
                         <div className="mt-2">
                             <span className={`text-xl font-black font-mono ${isProfit ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'}`}>
-                                {isProfit ? '+ Rs. ' : '- Rs. '}
-                                {netAmount.toLocaleString('en-US', { minimumFractionDigits: 2 })}
+                                {isProfit ? '+ ' : '- '}
+                                <Money value={netAmount} />
                             </span>
                         </div>
                         <p className="text-[11px] text-muted-foreground mt-1">
@@ -163,10 +164,17 @@ export default function PnlOverviewTab({ summary, onOpenPrint }) {
                             <div className="px-4 py-3 flex items-center justify-between">
                                 <div>
                                     <span className="font-semibold text-foreground block">Student Tuition & Academic Fees</span>
-                                    <span className="text-[11px] text-muted-foreground">Total collected via bank, cash & digital vouchers</span>
+                                    <span className="text-[11px] text-muted-foreground">
+                                        Total collected via bank, cash & digital vouchers
+                                        {summary.revenue?.invoiced_fines_excluded > 0 && (
+                                            <>
+                                                {' '}(excludes <Money value={summary.revenue.invoiced_fines_excluded} /> of fines paid on invoices)
+                                            </>
+                                        )}
+                                    </span>
                                 </div>
                                 <span className="font-bold text-foreground font-mono text-sm">
-                                    Rs. {Number(summary.revenue?.fee_collections || 0).toLocaleString('en-US', { minimumFractionDigits: 2 })}
+                                    <Money value={summary.revenue?.fee_collections || 0} />
                                 </span>
                             </div>
 
@@ -190,7 +198,7 @@ export default function PnlOverviewTab({ summary, onOpenPrint }) {
                                     </span>
                                 </div>
                                 <span className="font-bold text-foreground font-mono text-sm">
-                                    Rs. {Number(summary.revenue?.fine_collections || 0).toLocaleString('en-US', { minimumFractionDigits: 2 })}
+                                    <Money value={summary.revenue?.fine_collections || 0} />
                                 </span>
                             </div>
 
@@ -203,7 +211,7 @@ export default function PnlOverviewTab({ summary, onOpenPrint }) {
                                     </span>
                                 </div>
                                 <span className="font-bold text-foreground font-mono text-sm text-emerald-600 dark:text-emerald-400">
-                                    Rs. {Number(summary.revenue?.exam_paper_fees || 0).toLocaleString('en-US', { minimumFractionDigits: 2 })}
+                                    <Money value={summary.revenue?.exam_paper_fees || 0} />
                                 </span>
                             </div>
 
@@ -213,7 +221,7 @@ export default function PnlOverviewTab({ summary, onOpenPrint }) {
                                     {summary.revenue.by_method.map((m) => (
                                         <Badge key={m.method} variant="outline" className="bg-background border-border font-normal text-foreground">
                                             <span className="capitalize font-semibold text-foreground">{m.method.replace('_', ' ')}:</span>
-                                            <span className="ml-1 text-foreground font-mono">Rs. {Number(m.total).toLocaleString()}</span>
+                                            <span className="ml-1 text-foreground font-mono"><Money value={m.total} decimals={0} /></span>
                                             <span className="ml-1 text-muted-foreground">({m.count})</span>
                                         </Badge>
                                     ))}
@@ -230,10 +238,10 @@ export default function PnlOverviewTab({ summary, onOpenPrint }) {
                             <div className="px-4 py-3 flex items-center justify-between">
                                 <div>
                                     <span className="font-semibold text-foreground block">Staff & Faculty Salaries</span>
-                                    <span className="text-[11px] text-muted-foreground">Monthly settlements and compensation payouts</span>
+                                    <span className="text-[11px] text-muted-foreground">Net salaries paid plus salary advances issued</span>
                                 </div>
                                 <span className="font-bold text-foreground font-mono text-sm">
-                                    Rs. {Number(summary.expenses?.payroll_total || 0).toLocaleString('en-US', { minimumFractionDigits: 2 })}
+                                    <Money value={summary.expenses?.payroll_total || 0} />
                                 </span>
                             </div>
 
@@ -246,7 +254,7 @@ export default function PnlOverviewTab({ summary, onOpenPrint }) {
                                     </span>
                                 </div>
                                 <span className="font-bold text-foreground font-mono text-sm text-rose-600 dark:text-rose-400">
-                                    Rs. {Number(summary.expenses?.exam_paper_expenses || 0).toLocaleString('en-US', { minimumFractionDigits: 2 })}
+                                    <Money value={summary.expenses?.exam_paper_expenses || 0} />
                                 </span>
                             </div>
 
@@ -262,7 +270,7 @@ export default function PnlOverviewTab({ summary, onOpenPrint }) {
                                     </div>
                                     <div className="text-right">
                                         <span className="font-bold text-foreground font-mono">
-                                            Rs. {Number(cat.total).toLocaleString('en-US', { minimumFractionDigits: 2 })}
+                                            <Money value={cat.total} />
                                         </span>
                                         <span className="text-[10px] text-muted-foreground block font-mono">
                                             {cat.percentage}% of op. exp
@@ -276,13 +284,13 @@ export default function PnlOverviewTab({ summary, onOpenPrint }) {
                                 <div className="flex justify-between text-xs text-muted-foreground font-medium">
                                     <span>Total Gross Revenue:</span>
                                     <span className="font-mono font-bold text-emerald-600 dark:text-emerald-400">
-                                        Rs. {Number(summary.revenue?.total || 0).toLocaleString('en-US', { minimumFractionDigits: 2 })}
+                                        <Money value={summary.revenue?.total || 0} />
                                     </span>
                                 </div>
                                 <div className="flex justify-between text-xs text-muted-foreground font-medium">
                                     <span>Total Operational Costs:</span>
                                     <span className="font-mono font-bold text-rose-600 dark:text-rose-400">
-                                        - Rs. {Number(summary.expenses?.total || 0).toLocaleString('en-US', { minimumFractionDigits: 2 })}
+                                        - <Money value={summary.expenses?.total || 0} />
                                     </span>
                                 </div>
                                 <div className="pt-2 border-t border-border flex justify-between items-center text-sm font-bold">
@@ -290,8 +298,8 @@ export default function PnlOverviewTab({ summary, onOpenPrint }) {
                                         Net Operating Income / (Deficit):
                                     </span>
                                     <span className={`font-mono text-base ${isProfit ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'}`}>
-                                        {isProfit ? '+ Rs. ' : '- Rs. '}
-                                        {netAmount.toLocaleString('en-US', { minimumFractionDigits: 2 })}
+                                        {isProfit ? '+ ' : '- '}
+                                        <Money value={netAmount} />
                                     </span>
                                 </div>
                             </div>
@@ -321,20 +329,20 @@ export default function PnlOverviewTab({ summary, onOpenPrint }) {
                                 <div className="flex justify-between items-center text-xs">
                                     <span className="text-muted-foreground">Paper Fees Collected:</span>
                                     <span className="font-mono font-bold text-emerald-600 dark:text-emerald-400">
-                                        Rs. {Number(summary.exam_paper_accounting.total_collected || 0).toLocaleString('en-US', { minimumFractionDigits: 2 })}
+                                        <Money value={summary.exam_paper_accounting.total_collected || 0} />
                                     </span>
                                 </div>
                                 <div className="flex justify-between items-center text-xs">
                                     <span className="text-muted-foreground">Paper Printing & Stationery:</span>
                                     <span className="font-mono font-bold text-rose-600 dark:text-rose-400">
-                                        - Rs. {Number(summary.exam_paper_accounting.total_expenses || 0).toLocaleString('en-US', { minimumFractionDigits: 2 })}
+                                        - <Money value={summary.exam_paper_accounting.total_expenses || 0} />
                                     </span>
                                 </div>
                                 <div className="pt-2 border-t border-border flex justify-between items-center text-xs font-bold">
                                     <span className="text-foreground">Net Paper Margin:</span>
                                     <span className={`font-mono text-sm ${summary.exam_paper_accounting.is_profit ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'}`}>
-                                        {summary.exam_paper_accounting.is_profit ? '+ Rs. ' : '- Rs. '}
-                                        {Math.abs(summary.exam_paper_accounting.net_profit_loss || 0).toLocaleString('en-US', { minimumFractionDigits: 2 })}
+                                        {summary.exam_paper_accounting.is_profit ? '+ ' : '- '}
+                                        <Money value={Math.abs(summary.exam_paper_accounting.net_profit_loss || 0)} />
                                     </span>
                                 </div>
                             </CardContent>
@@ -395,7 +403,7 @@ export default function PnlOverviewTab({ summary, onOpenPrint }) {
                                         <div className="flex justify-between font-semibold">
                                             <span className="text-foreground">{trend.month}</span>
                                             <span className={`font-mono text-[11px] ${trend.is_profit ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'}`}>
-                                                {trend.is_profit ? '+' : '-'}Rs. {Math.abs(trend.net_profit).toLocaleString()}
+                                                {trend.is_profit ? '+' : '-'}<Money value={Math.abs(trend.net_profit)} />
                                             </span>
                                         </div>
 

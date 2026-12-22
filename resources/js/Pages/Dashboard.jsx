@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Head, router } from '@inertiajs/react';
+import { Head, router, usePage } from '@inertiajs/react';
 import AppLayout from '@/Layouts/AppLayout';
 import ShadcnDashboardView from './Dashboard/components/ShadcnDashboardView';
 import AcademicDashboardView from './Dashboard/components/AcademicDashboardView';
@@ -73,8 +73,10 @@ export default function Dashboard({
         );
     };
 
+    const currencySymbol = usePage().props.system_settings?.currency_symbol || 'Rs.';
+
     const formatCurrency = (amount) => {
-        return `Rs. ${Number(amount || 0).toLocaleString('en-US', {
+        return `${currencySymbol} ${Number(amount || 0).toLocaleString('en-US', {
             minimumFractionDigits: 0,
             maximumFractionDigits: 0,
         })}`;

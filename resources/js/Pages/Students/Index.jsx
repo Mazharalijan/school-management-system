@@ -95,7 +95,7 @@ export default function StudentIndex({ students, classes, filters }) {
     const handleClosePaymentModal = (receipt) => {
         setIsPaymentModalOpen(false);
         setSelectedStudent(null);
-        if (receipt) {
+        if (receipt?.receipt_no) {
             setPaymentReceipt(receipt);
             setIsReceiptModalOpen(true);
         }

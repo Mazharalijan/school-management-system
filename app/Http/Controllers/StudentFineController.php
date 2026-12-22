@@ -6,9 +6,10 @@ use App\Models\SchoolClass;
 use App\Models\Student;
 use App\Models\StudentFine;
 use App\Models\SystemSetting;
+use App\Services\DocumentNumberService;
+use App\Services\FeeService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Str;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -67,7 +68,7 @@ class StudentFineController extends Controller
             'total_fines_count' => (int) $allFines->count(),
             'total_fines_amount' => (float) (clone $allFines)->sum('amount'),
             'total_collected_amount' => (float) (clone $allFines)->where('status', 'paid')->sum('paid_amount'),
-            'total_pending_amount' => (float) (clone $allFines)->where('status', 'unpaid')->sum('amount'),
+            'total_pending_amount' => (float) (clone $allFines)->whereIn('status', ['unpaid', 'invoiced'])->sum('amount'),
             'total_waived_amount' => (float) (clone $allFines)->where('status', 'waived')->sum('amount'),
             'include_in_financial_flow' => $includeInFinancialFlow,
         ];
@@ -94,7 +95,7 @@ class StudentFineController extends Controller
             'collection_mode' => ['required', 'in:on_the_spot,monthly,year_end'],
             'amount' => ['required', 'numeric', 'min:1'],
             'reason' => ['required', 'string', 'max:255'],
-            'fine_date' => ['required', 'date'],
+            'fine_date' => ['required', 'date', 'before_or_equal:today'],
             'collect_now' => ['nullable', 'boolean'],
             'payment_method' => ['required_if:collect_now,true', 'nullable', 'string', 'in:cash,bank_transfer,online,other'],
         ]);
@@ -105,11 +106,10 @@ class StudentFineController extends Controller
         $collectNow = ! empty($validated['collect_now']);
         $status = $collectNow ? 'paid' : 'unpaid';
         $paidAmount = $collectNow ? (float) $validated['amount'] : 0.00;
-        $receiptNo = $collectNow ? 'FINE-'.date('Ymd').'-'.strtoupper(Str::random(4)) : null;
         $paidDate = $collectNow ? $validated['fine_date'] : null;
         $paymentMethod = $collectNow ? ($validated['payment_method'] ?? 'cash') : null;
 
-        StudentFine::create([
+        $fine = StudentFine::create([
             'student_id' => $student->id,
             'school_class_id' => $schoolClassId,
             'fine_type' => $validated['fine_type'],
@@ -119,12 +119,16 @@ class StudentFineController extends Controller
             'reason' => $validated['reason'],
             'fine_date' => $validated['fine_date'],
             'status' => $status,
-            'receipt_no' => $receiptNo,
+            'receipt_no' => null,
             'paid_date' => $paidDate,
             'payment_method' => $paymentMethod,
             'imposed_by' => auth()->id(),
             'collected_by' => $collectNow ? auth()->id() : null,
         ]);
+
+        if ($collectNow) {
+            $fine->update(['receipt_no' => DocumentNumberService::collectionNumber($fine, 'FINE', $validated['fine_date'], 0)]);
+        }
 
         return redirect()->back()->with('success', 'Student fine imposed successfully.');
     }
@@ -134,16 +138,20 @@ class StudentFineController extends Controller
      */
     public function collect(Request $request, StudentFine $fine): RedirectResponse
     {
-        if ($fine->status === 'paid') {
-            return redirect()->back()->with('error', 'This fine is already marked as paid.');
+        if ($fine->status !== 'unpaid') {
+            return redirect()->back()->with('error', match ($fine->status) {
+                'paid' => 'This fine is already marked as paid.',
+                'invoiced' => 'This fine is on a fee invoice. Collect it through the invoice payment.',
+                default => 'Only unpaid fines can be collected.',
+            });
         }
 
         $validated = $request->validate([
             'payment_method' => ['required', 'string', 'in:cash,bank_transfer,online,other'],
-            'paid_date' => ['required', 'date'],
+            'paid_date' => ['required', 'date', 'before_or_equal:today'],
         ]);
 
-        $receiptNo = 'FINE-'.date('Ymd').'-'.str_pad((string) $fine->id, 4, '0', STR_PAD_LEFT);
+        $receiptNo = DocumentNumberService::collectionNumber($fine, 'FINE', $validated['paid_date'], (int) $fine->reversal_count);
 
         $fine->update([
             'status' => 'paid',
@@ -160,15 +168,53 @@ class StudentFineController extends Controller
     /**
      * Waive fine with justification.
      */
-    public function waive(Request $request, StudentFine $fine): RedirectResponse
+    /**
+     * Undo an on-the-spot fine collection entered by mistake. Fines paid through a fee
+     * invoice are reversed by voiding that fee payment instead.
+     */
+    public function reverseCollection(Request $request, StudentFine $fine): RedirectResponse
     {
-        if ($fine->status === 'paid') {
-            return redirect()->back()->with('error', 'Cannot waive an already paid fine.');
+        $validated = $request->validate([
+            'reason' => ['required', 'string', 'min:3', 'max:255'],
+        ]);
+
+        if ($fine->status !== 'paid') {
+            return redirect()->back()->with('error', 'Only a collected fine can be reversed.');
+        }
+
+        if ($fine->fee_invoice_id) {
+            return redirect()->back()->with('error', 'This fine was paid through a fee invoice. Void that fee payment to reverse it.');
+        }
+
+        $fine->update([
+            'status' => 'unpaid',
+            'paid_amount' => 0,
+            'paid_date' => null,
+            'payment_method' => null,
+            'receipt_no' => null,
+            'collected_by' => null,
+            'reversal_count' => (int) $fine->reversal_count + 1,
+            'waived_reason' => "Collection {$fine->receipt_no} reversed: {$validated['reason']}",
+        ]);
+
+        return redirect()->back()->with('success', 'Fine collection reversed. The fine is unpaid again.');
+    }
+
+    public function waive(Request $request, StudentFine $fine, FeeService $feeService): RedirectResponse
+    {
+        if (! in_array($fine->status, ['unpaid', 'invoiced'], true)) {
+            return redirect()->back()->with('error', 'Only unpaid fines can be waived.');
         }
 
         $validated = $request->validate([
             'waived_reason' => ['required', 'string', 'min:3', 'max:255'],
         ]);
+
+        if ($fine->status === 'invoiced') {
+            $feeService->waiveInvoicedFine($fine, $validated['waived_reason']);
+
+            return redirect()->back()->with('success', 'Fine waived and removed from its fee invoice.');
+        }
 
         $fine->update([
             'status' => 'waived',
@@ -183,6 +229,10 @@ class StudentFineController extends Controller
      */
     public function destroy(StudentFine $fine): RedirectResponse
     {
+        if (in_array($fine->status, ['paid', 'invoiced'], true)) {
+            return redirect()->back()->with('error', 'Paid or invoiced fines are part of the financial records and cannot be deleted.');
+        }
+
         $fine->delete();
 
         return redirect()->back()->with('success', 'Fine record deleted.');

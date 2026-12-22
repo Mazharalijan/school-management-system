@@ -5,10 +5,12 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\SoftDeletes;
 
 class StaffSalarySettlement extends Model
 {
-    use HasFactory;
+    /** Reversed settlements are soft deleted so payroll totals exclude them. */
+    use HasFactory, SoftDeletes;
 
     protected $fillable = [
         'staff_id',
@@ -29,6 +31,9 @@ class StaffSalarySettlement extends Model
         'payment_date',
         'processed_by',
         'notes',
+        'last_working_date',
+        'voided_by',
+        'void_reason',
     ];
 
     protected $casts = [
@@ -38,7 +43,8 @@ class StaffSalarySettlement extends Model
         'gross_payable' => 'decimal:2',
         'net_paid' => 'decimal:2',
         'apply_leave_cutoff' => 'boolean',
-        'payment_date' => 'date',
+        'payment_date' => 'date:Y-m-d',
+        'last_working_date' => 'date:Y-m-d',
     ];
 
     public function staff(): BelongsTo
@@ -49,5 +55,10 @@ class StaffSalarySettlement extends Model
     public function processor(): BelongsTo
     {
         return $this->belongsTo(User::class, 'processed_by');
+    }
+
+    public function voider(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'voided_by');
     }
 }

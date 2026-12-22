@@ -1,4 +1,6 @@
-import React from 'react';
+import { usePage } from '@inertiajs/react';
+import ReasonDialog from '@/components/ReasonDialog';
+import React, { useState } from 'react';
 import { Card, CardContent } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import FilterBar from '@/components/FilterBar';
@@ -18,8 +20,24 @@ import {
     TrendingDown,
     Lock,
     Receipt,
-    Wallet
+    Wallet,
+    Undo2,
 } from 'lucide-react';
+
+const BADGES = {
+    fee_payment: ['Fee Receipt', 'bg-emerald-100 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300 border-emerald-300 dark:border-emerald-800'],
+    fine: ['Fine', 'bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 border-amber-300 dark:border-amber-800'],
+    paper_fee: ['Paper Fee', 'bg-sky-100 dark:bg-sky-950/60 text-sky-800 dark:text-sky-300 border-sky-300 dark:border-sky-800'],
+    paper_expense: ['Paper Expense', 'bg-sky-100 dark:bg-sky-950/60 text-sky-800 dark:text-sky-300 border-sky-300 dark:border-sky-800'],
+    salary_settlement: ['Staff Payroll', 'bg-purple-100 dark:bg-purple-950/60 text-purple-800 dark:text-purple-300 border-purple-300 dark:border-purple-800'],
+    salary_advance: ['Salary Advance', 'bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 border-amber-300 dark:border-amber-800'],
+    expense: ['Operating Expense', 'bg-rose-100 dark:bg-rose-950/60 text-rose-800 dark:text-rose-300 border-rose-300 dark:border-rose-800'],
+};
+
+const REVERSAL = {
+    fee_payment: { label: 'Void Payment', route: 'fees.payments.void', field: 'void_reason', help: 'The receipt is reversed on every invoice it paid and those invoices re-open.' },
+    salary_settlement: { label: 'Reverse Salary Payment', route: 'staff.salary.settlement.reverse', field: 'void_reason', help: 'The salary payment is removed, any advance it recovered becomes outstanding again, and the month can be paid again.' },
+};
 
 export default function ExpenseLedgerTab({
     expenses,
@@ -32,6 +50,10 @@ export default function ExpenseLedgerTab({
     onEditExpense,
     onDeleteExpense,
 }) {
+    const [reversing, setReversing] = useState(null);
+    const reversalConfig = reversing ? REVERSAL[reversing.source_type] : null;
+    const openReversal = (item) => setReversing(item);
+
     const hasFilters = Boolean(
         filters.search || 
         filters.category_id || 
@@ -39,8 +61,10 @@ export default function ExpenseLedgerTab({
         (filters.type && filters.type !== 'all')
     );
 
+    const currencySymbol = usePage().props.system_settings?.currency_symbol || 'Rs.';
+
     const formatCurrency = (amount) => {
-        return `Rs. ${Number(amount || 0).toLocaleString('en-US', {
+        return `${currencySymbol} ${Number(amount || 0).toLocaleString('en-US', {
             minimumFractionDigits: 2,
             maximumFractionDigits: 2,
         })}`;
@@ -77,34 +101,13 @@ export default function ExpenseLedgerTab({
     };
 
     const getTypeBadge = (item) => {
-        const type = item.source_type || 'expense';
-        switch (type) {
-            case 'fee_payment':
-                return (
-                    <span className="inline-flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 bg-emerald-100 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-800">
-                        Fee Receipt
-                    </span>
-                );
-            case 'salary_settlement':
-                return (
-                    <span className="inline-flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 bg-purple-100 dark:bg-purple-950/60 text-purple-800 dark:text-purple-300 border border-purple-300 dark:border-purple-800">
-                        Staff Payroll
-                    </span>
-                );
-            case 'salary_advance':
-                return (
-                    <span className="inline-flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 border border-amber-300 dark:border-amber-800">
-                        Salary Advance
-                    </span>
-                );
-            case 'expense':
-            default:
-                return (
-                    <span className="inline-flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 bg-rose-100 dark:bg-rose-950/60 text-rose-800 dark:text-rose-300 border border-rose-300 dark:border-rose-800">
-                        Operating Expense
-                    </span>
-                );
-        }
+        const [label, classes] = BADGES[item.source_type] || BADGES.expense;
+
+        return (
+            <span className={`inline-flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 border ${classes}`}>
+                {label}
+            </span>
+        );
     };
 
     const netBalance = ledgerSummary?.net_balance ?? 0;
@@ -119,7 +122,7 @@ export default function ExpenseLedgerTab({
                     <div className="absolute top-0 left-0 right-0 h-1 bg-emerald-600" />
                     <div className="flex items-center justify-between">
                         <span className="text-[11px] font-bold text-muted-foreground uppercase tracking-wider">
-                            Total Inflow (Fee Revenue)
+                            Total Inflow
                         </span>
                         <div className="w-7 h-7 bg-emerald-50 dark:bg-emerald-950/50 text-emerald-600 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-800 flex items-center justify-center rounded-xs">
                             <ArrowDownLeft className="w-4 h-4" />
@@ -131,7 +134,7 @@ export default function ExpenseLedgerTab({
                         </span>
                     </div>
                     <span className="text-[10px] text-muted-foreground font-mono mt-1 block">
-                        {ledgerSummary?.inflow_count || 0} student fee collections
+                        {ledgerSummary?.inflow_count || 0} fee, fine &amp; paper fee receipts
                     </span>
                 </div>
 
@@ -226,10 +229,11 @@ export default function ExpenseLedgerTab({
                     className="w-52 shrink-0 h-10 px-3 py-2 text-xs rounded-xs border border-input bg-background text-foreground font-medium focus:outline-none focus:ring-1 focus:ring-ring"
                 >
                     <option value="all">All Flow (Inflow &amp; Outflow)</option>
-                    <option value="incoming">Incoming: Fee Receipts (+)</option>
+                    <option value="incoming">Incoming: Fees, Fines &amp; Paper Fees (+)</option>
                     <option value="outgoing">All Outgoing Expenses (-)</option>
                     <option value="operating">Operating Expenses Only (-)</option>
                     <option value="payroll">Staff Payroll &amp; Advances (-)</option>
+                    <option value="exam_papers">Exam Paper Fees &amp; Expenses</option>
                 </select>
 
                 {/* Category Filter (applies to operating expenses) */}
@@ -374,10 +378,17 @@ export default function ExpenseLedgerTab({
                                                 {/* Amount */}
                                                 <td className="px-4 py-3.5 text-right whitespace-nowrap">
                                                     <span className={`font-extrabold font-mono text-sm block ${
-                                                        isInflow ? 'text-emerald-600 dark:text-emerald-400' : 'text-foreground'
+                                                        item.counts_in_totals === false
+                                                            ? 'text-muted-foreground line-through'
+                                                            : isInflow ? 'text-emerald-600 dark:text-emerald-400' : 'text-foreground'
                                                     }`}>
                                                         {isInflow ? '+' : '-'}{formatCurrency(item.amount)}
                                                     </span>
+                                                    {item.counts_in_totals === false && (
+                                                        <span className="text-[10px] text-warning font-semibold uppercase block" title={item.notes || "Not counted in totals or the P&L"}>
+                                                            {item.status} · not in totals
+                                                        </span>
+                                                    )}
                                                 </td>
 
                                                 {/* Action / Source */}
@@ -397,10 +408,17 @@ export default function ExpenseLedgerTab({
                                                                 onClick={() => onDeleteExpense(item.source_id || item.id)}
                                                             />
                                                         </div>
+                                                    ) : item.can_reverse ? (
+                                                        <TableActionButton
+                                                            title={REVERSAL[item.source_type]?.label}
+                                                            icon={Undo2}
+                                                            variant="danger"
+                                                            onClick={() => openReversal(item)}
+                                                        />
                                                     ) : (
                                                         <div className="inline-flex items-center gap-1 text-[10px] text-muted-foreground bg-muted border border-border px-2 py-1 rounded-xs font-mono">
                                                             <Lock className="w-2.5 h-2.5 text-muted-foreground" />
-                                                            <span>System {isInflow ? 'Receipt' : 'Payroll'}</span>
+                                                            <span>From {BADGES[item.source_type]?.[0] || 'system'}</span>
                                                         </div>
                                                     )}
                                                 </td>
@@ -431,6 +449,22 @@ export default function ExpenseLedgerTab({
                     )}
                 </CardContent>
             </Card>
+
+            {ledgerSummary?.uncounted_count > 0 && (
+                <p className="text-[11px] text-muted-foreground">
+                    {ledgerSummary.uncounted_count} entr{ledgerSummary.uncounted_count === 1 ? 'y' : 'ies'} totalling {formatCurrency(ledgerSummary.uncounted_amount)} (unpaid expenses, voided receipts, reversed salaries) are listed for the record but not counted in the totals.
+                </p>
+            )}
+
+            <ReasonDialog
+                open={Boolean(reversalConfig)}
+                onClose={() => setReversing(null)}
+                url={reversalConfig ? route(reversalConfig.route, reversing.source_id) : ''}
+                field={reversalConfig?.field}
+                title={reversalConfig ? `${reversalConfig.label} ${reversing.voucher_no}` : ''}
+                description={reversalConfig ? `${reversing.party} · ${formatCurrency(reversing.amount)}. ${reversalConfig.help} This cannot be undone.` : ''}
+                confirmLabel={reversalConfig?.label}
+            />
         </div>
     );
 }

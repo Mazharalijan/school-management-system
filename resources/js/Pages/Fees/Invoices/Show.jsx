@@ -15,11 +15,14 @@ import {
     CheckCircle2
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { useMoney } from '@/lib/format';
+import ReasonDialog from '@/components/ReasonDialog';
 
 export default function Show({ invoice }) {
     const { props } = usePage();
+    const money = useMoney();
     const settings = props.system_settings || {};
-    const currency = settings.currency_symbol || '$';
+    const currency = settings.currency_symbol || 'Rs.';
 
     const [isPaymentModalOpen, setIsPaymentModalOpen] = useState(false);
     const [printerType, setPrinterType] = useState('standard'); // 'standard' (A4) or 'mini' (POS 80mm)
@@ -47,8 +50,14 @@ export default function Show({ invoice }) {
         window.print();
     };
 
+    // Void a payment or cancel the whole invoice, always with a recorded reason
+    const [reversal, setReversal] = useState(null); // { type: 'void' | 'cancel', payment?: object }
+    const openReversal = (type, payment = null) => setReversal({ type, payment });
+
     const items = invoice.items || [];
     const payments = invoice.payments || [];
+    const voidedPayments = invoice.voided_payments || [];
+    const isCancelled = Boolean(invoice.deleted_at);
     const student = invoice.student || {};
     const schoolClass = invoice.school_class || invoice.schoolClass || {};
     const section = invoice.section || {};
@@ -140,7 +149,17 @@ export default function Show({ invoice }) {
                             <span>Print Voucher</span>
                         </Button>
 
-                        {Number(invoice.due_amount || 0) > 0 && (
+                        {!isCancelled && Number(invoice.paid_amount || 0) === 0 && (
+                            <Button
+                                variant="outline"
+                                onClick={() => openReversal('cancel')}
+                                className="h-9 px-3.5 text-xs font-semibold shadow-xs whitespace-nowrap shrink-0 text-destructive"
+                            >
+                                Cancel Invoice
+                            </Button>
+                        )}
+
+                        {!isCancelled && Number(invoice.due_amount || 0) > 0 && (
                             <Button
                                 variant="secondary"
                                 onClick={() => setIsPaymentModalOpen(true)}
@@ -152,6 +171,33 @@ export default function Show({ invoice }) {
                         )}
                     </div>
                 </div>
+
+                {isCancelled && (
+                    <div className="rounded-sm border border-destructive/40 bg-destructive/5 px-4 py-3 text-sm print:hidden">
+                        <p className="font-semibold text-destructive">This invoice was cancelled</p>
+                        <p className="text-xs text-muted-foreground mt-0.5">
+                            {invoice.cancel_reason || 'No reason recorded'}
+                            {invoice.canceller?.name ? ` · by ${invoice.canceller.name}` : ''}
+                            {invoice.deleted_at ? ` · ${String(invoice.deleted_at).slice(0, 10)}` : ''}
+                        </p>
+                    </div>
+                )}
+
+                {voidedPayments.length > 0 && (
+                    <div className="rounded-sm border border-border bg-muted/30 px-4 py-3 text-xs space-y-1.5 print:hidden">
+                        <p className="font-semibold text-foreground uppercase text-[11px] tracking-wide">Voided payments</p>
+                        {voidedPayments.map((p) => (
+                            <div key={p.id} className="flex flex-wrap justify-between gap-2">
+                                <span>
+                                    <span className="line-through">{p.receipt_no}</span> ({p.payment_date}) ·{' '}
+                                    {p.void_reason || 'No reason recorded'}
+                                    {p.voider?.name ? ` · by ${p.voider.name}` : ''}
+                                </span>
+                                <span className="font-mono line-through text-muted-foreground">{money(p.pivot?.amount_allocated ?? p.amount_paid)}</span>
+                            </div>
+                        ))}
+                    </div>
+                )}
 
                 {/* Printable Document View */}
                 <div className="flex justify-center">
@@ -224,13 +270,13 @@ export default function Show({ invoice }) {
                                         items.map((item, idx) => (
                                             <div key={item.id || idx} className="flex justify-between text-[10px] pt-0.5">
                                                 <span className="truncate max-w-[150px]">{item.title}</span>
-                                                <span className="font-semibold">{currency}{Number(item.amount).toFixed(2)}</span>
+                                                <span className="font-semibold">{money(item.amount)}</span>
                                             </div>
                                         ))
                                     ) : (
                                         <div className="flex justify-between text-[10px]">
                                             <span>Monthly Tuition Fee</span>
-                                            <span className="font-semibold">{currency}{Number(invoice.total_amount).toFixed(2)}</span>
+                                            <span className="font-semibold">{money(invoice.total_amount)}</span>
                                         </div>
                                     )}
                                 </div>
@@ -240,32 +286,38 @@ export default function Show({ invoice }) {
                             <div className="py-2 border-b border-dashed border-gray-400 space-y-1 text-[10px]">
                                 <div className="flex justify-between">
                                     <span>Subtotal:</span>
-                                    <span>{currency}{Number(invoice.subtotal || invoice.total_amount).toFixed(2)}</span>
+                                    <span>{money(invoice.subtotal || invoice.total_amount)}</span>
                                 </div>
-                                {Number(invoice.previous_arrears) > 0 && (
-                                    <div className="flex justify-between">
-                                        <span>Previous Arrears:</span>
-                                        <span>{currency}{Number(invoice.previous_arrears).toFixed(2)}</span>
-                                    </div>
-                                )}
                                 {Number(invoice.discount) > 0 && (
                                     <div className="flex justify-between text-gray-700">
                                         <span>Discount:</span>
-                                        <span>-{currency}{Number(invoice.discount).toFixed(2)}</span>
+                                        <span>-{money(invoice.discount)}</span>
                                     </div>
                                 )}
                                 <div className="flex justify-between font-bold text-[11px] pt-1 border-t border-dotted border-gray-300">
-                                    <span>Total Payable:</span>
-                                    <span>{currency}{Number(invoice.total_amount).toFixed(2)}</span>
+                                    <span>Invoice Total:</span>
+                                    <span>{money(invoice.total_amount)}</span>
                                 </div>
                                 <div className="flex justify-between text-[10px]">
                                     <span>Paid to Date:</span>
-                                    <span className="font-bold">{currency}{Number(invoice.paid_amount || 0).toFixed(2)}</span>
+                                    <span className="font-bold">{money(invoice.paid_amount || 0)}</span>
                                 </div>
                                 <div className="flex justify-between font-extrabold text-[12px] pt-1 border-t border-gray-400">
                                     <span>Balance Due:</span>
-                                    <span>{currency}{Number(invoice.due_amount || 0).toFixed(2)}</span>
+                                    <span>{money(invoice.due_amount || 0)}</span>
                                 </div>
+                                {Number(invoice.other_outstanding) > 0 && (
+                                    <>
+                                        <div className="flex justify-between">
+                                            <span>Previous Unpaid:</span>
+                                            <span>{money(invoice.other_outstanding)}</span>
+                                        </div>
+                                        <div className="flex justify-between font-extrabold text-[12px] pt-1 border-t border-gray-400">
+                                            <span>Payable Now:</span>
+                                            <span>{money(Number(invoice.due_amount || 0) + Number(invoice.other_outstanding))}</span>
+                                        </div>
+                                    </>
+                                )}
                                 <div className="text-center pt-1">
                                     <span className="inline-block px-2 py-0.5 text-[9px] font-bold uppercase border border-black">
                                         STATUS: {invoice.status || 'UNPAID'}
@@ -330,12 +382,12 @@ export default function Show({ invoice }) {
                                                 {items.map((it, idx) => (
                                                     <div key={it.id || idx} className="flex justify-between text-gray-700">
                                                         <span className="truncate max-w-[110px]">{it.title}</span>
-                                                        <span>{currency}{Number(it.amount).toFixed(2)}</span>
+                                                        <span>{money(it.amount)}</span>
                                                     </div>
                                                 ))}
                                                 <div className="border-t border-gray-200 pt-1 flex justify-between font-bold">
                                                     <span>Total Due:</span>
-                                                    <span>{currency}{Number(invoice.due_amount || invoice.total_amount).toFixed(2)}</span>
+                                                    <span>{money(Number(invoice.due_amount || 0) + Number(invoice.other_outstanding || 0))}</span>
                                                 </div>
                                             </div>
                                         </div>
@@ -430,7 +482,7 @@ export default function Show({ invoice }) {
                                             <tr key={it.id}>
                                                 <td className="py-2 font-medium text-foreground print:text-black">{it.title}</td>
                                                 <td className="py-2 text-right font-mono font-semibold text-foreground print:text-black">
-                                                    {currency}{Number(it.amount).toFixed(2)}
+                                                    {money(it.amount)}
                                                 </td>
                                             </tr>
                                         ))
@@ -438,7 +490,7 @@ export default function Show({ invoice }) {
                                         <tr>
                                             <td className="py-2 font-medium">Monthly Tuition Fee</td>
                                             <td className="py-2 text-right font-mono font-semibold">
-                                                {currency}{Number(invoice.total_amount).toFixed(2)}
+                                                {money(invoice.total_amount)}
                                             </td>
                                         </tr>
                                     )}
@@ -449,34 +501,40 @@ export default function Show({ invoice }) {
                             <div className="border-t border-border print:border-gray-200 pt-4 space-y-1.5 text-xs text-right max-w-xs ml-auto">
                                 <div className="flex justify-between">
                                     <span className="text-muted-foreground print:text-gray-600">Subtotal:</span>
-                                    <span className="font-mono">{currency}{Number(invoice.subtotal || invoice.total_amount).toFixed(2)}</span>
+                                    <span className="font-mono">{money(invoice.subtotal || invoice.total_amount)}</span>
                                 </div>
-                                {Number(invoice.previous_arrears) > 0 && (
-                                    <div className="flex justify-between">
-                                        <span className="text-muted-foreground print:text-gray-600">Arrears:</span>
-                                        <span className="font-mono">{currency}{Number(invoice.previous_arrears).toFixed(2)}</span>
-                                    </div>
-                                )}
                                 {Number(invoice.discount) > 0 && (
                                     <div className="flex justify-between text-muted-foreground">
                                         <span>Discount:</span>
-                                        <span className="font-mono">-{currency}{Number(invoice.discount).toFixed(2)}</span>
+                                        <span className="font-mono">-{money(invoice.discount)}</span>
                                     </div>
                                 )}
                                 <div className="flex justify-between font-bold text-sm border-t border-border print:border-gray-200 pt-1.5">
-                                    <span>Total Payable:</span>
+                                    <span>Invoice Total:</span>
                                     <span className="font-mono text-primary print:text-black">
-                                        {currency}{Number(invoice.total_amount).toFixed(2)}
+                                        {money(invoice.total_amount)}
                                     </span>
                                 </div>
                                 <div className="flex justify-between text-emerald-600 print:text-emerald-700 font-semibold">
                                     <span>Paid to Date:</span>
-                                    <span className="font-mono">{currency}{Number(invoice.paid_amount || 0).toFixed(2)}</span>
+                                    <span className="font-mono">{money(invoice.paid_amount || 0)}</span>
                                 </div>
                                 <div className="flex justify-between font-black text-rose-600 print:text-black text-base border-t border-border print:border-gray-200 pt-1.5">
                                     <span>Net Balance Due:</span>
-                                    <span className="font-mono">{currency}{Number(invoice.due_amount || 0).toFixed(2)}</span>
+                                    <span className="font-mono">{money(invoice.due_amount || 0)}</span>
                                 </div>
+                                {Number(invoice.other_outstanding) > 0 && (
+                                    <>
+                                        <div className="flex justify-between text-muted-foreground print:text-gray-600">
+                                            <span>Previous Unpaid Balance:</span>
+                                            <span className="font-mono">{money(invoice.other_outstanding)}</span>
+                                        </div>
+                                        <div className="flex justify-between font-black text-base border-t-2 border-black pt-1.5">
+                                            <span>Total Payable Now:</span>
+                                            <span className="font-mono">{money(Number(invoice.due_amount || 0) + Number(invoice.other_outstanding))}</span>
+                                        </div>
+                                    </>
+                                )}
                             </div>
 
                             {/* Payment Ledger (if any) */}
@@ -492,8 +550,17 @@ export default function Show({ invoice }) {
                                                     Receipt: <strong>{p.receipt_no}</strong> ({p.payment_date}) via <span className="capitalize">{p.payment_method}</span>
                                                     {p.transaction_reference ? ` • Ref: ${p.transaction_reference}` : ''}
                                                 </span>
-                                                <span className="font-mono font-bold text-emerald-600 print:text-emerald-700">
-                                                    +{currency}{Number(p.amount_paid).toFixed(2)}
+                                                <span className="flex items-center gap-3">
+                                                    <span className="font-mono font-bold text-emerald-600 print:text-emerald-700">
+                                                        +{money(p.pivot?.amount_allocated ?? p.amount_paid)}
+                                                    </span>
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => openReversal('void', p)}
+                                                        className="text-[11px] font-semibold text-destructive hover:underline print:hidden"
+                                                    >
+                                                        Void
+                                                    </button>
                                                 </span>
                                             </div>
                                         ))}
@@ -532,7 +599,7 @@ export default function Show({ invoice }) {
                                     <p className="text-xs text-muted-foreground">Invoice #{invoice.invoice_no} • {studentName}</p>
                                 </div>
                                 <Badge variant="outline" className="font-mono font-bold">
-                                    Due: {currency}{Number(invoice.due_amount).toFixed(2)}
+                                    Due: {money(invoice.due_amount)}
                                 </Badge>
                             </div>
 
@@ -632,6 +699,21 @@ export default function Show({ invoice }) {
                         </div>
                     </div>
                 )}
+
+                <ReasonDialog
+                    open={Boolean(reversal)}
+                    onClose={() => setReversal(null)}
+                    url={reversal?.type === 'void'
+                        ? route('fees.payments.void', reversal.payment.id)
+                        : route('fees.invoices.cancel', invoice.id)}
+                    field={reversal?.type === 'void' ? 'void_reason' : 'cancel_reason'}
+                    title={reversal?.type === 'void' ? `Void payment ${reversal.payment.receipt_no}` : `Cancel invoice ${invoice.invoice_no}`}
+                    description={reversal?.type === 'void'
+                        ? `The whole receipt of ${money(reversal.payment.amount_paid)} is reversed on every invoice it paid, and those invoices re-open. This cannot be undone.`
+                        : 'The invoice is removed from balances and any fines on it become unpaid again, so they can be billed later.'}
+                    confirmLabel={reversal?.type === 'void' ? 'Void Payment' : 'Cancel Invoice'}
+                    placeholder={reversal?.type === 'void' ? 'e.g. Cheque bounced, wrong amount entered' : 'e.g. Generated for the wrong month'}
+                />
             </div>
         </AppLayout>
     );

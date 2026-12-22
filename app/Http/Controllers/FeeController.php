@@ -3,40 +3,29 @@
 namespace App\Http\Controllers;
 
 use App\Http\Requests\CollectPaymentRequest;
-use App\Http\Requests\GenerateInvoicesRequest;
-use App\Http\Requests\SaveFeeStructureRequest;
 use App\Http\Requests\SaveStudentProfileRequest;
 use App\Models\FeeInvoice;
+use App\Models\FeePayment;
+use App\Models\Student;
+use App\Models\StudentFeeProfile;
 use App\Models\SystemSetting;
 use App\Services\FeeService;
 use Exception;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
 
 class FeeController extends Controller
 {
     public function __construct(protected FeeService $feeService) {}
 
     /**
-     * Set Class Level Default Fees
-     */
-    public function storeClassStructure(SaveFeeStructureRequest $request): JsonResponse
-    {
-        $this->feeService->saveClassFeeStructure(
-            $request->validated('school_class_id'),
-            $request->validated('session_year'),
-            $request->validated('fees')
-        );
-
-        return response()->json(['message' => 'Class fee structure saved successfully.']);
-    }
-
-    /**
      * Set Principal Custom Discount / Student Personal Profile
      */
-    public function storeStudentProfile(SaveStudentProfileRequest $request): JsonResponse
+    public function storeStudentProfile(SaveStudentProfileRequest $request): RedirectResponse
     {
         try {
-            $profile = $this->feeService->saveStudentFeeProfile(
+            $this->feeService->saveStudentFeeProfile(
                 studentId: $request->validated('student_id'),
                 classId: $request->validated('school_class_id'),
                 sessionYear: $request->validated('session_year'),
@@ -46,43 +35,55 @@ class FeeController extends Controller
                 reason: $request->validated('discount_reason'),
                 approvedById: auth()->id()
             );
-
-            return response()->json([
-                'message' => 'Student fee profile updated successfully.',
-                'data' => $profile,
-            ]);
         } catch (Exception $e) {
-            return response()->json([
-                'message' => $e->getMessage(),
-            ], 422);
+            return back()->withErrors(['message' => $e->getMessage()]);
         }
+
+        return back()->with('success', 'Student fee profile updated successfully.');
     }
 
     /**
-     * Bulk Generate Monthly Invoices
+     * Fee context for the discount form: the class's standard monthly fee for the current
+     * session and the student's profile for that session, if any.
      */
-    public function generateInvoices(GenerateInvoicesRequest $request): JsonResponse
+    public function studentFeeContext(Student $student): JsonResponse
     {
-        $count = $this->feeService->generateMonthlyInvoices(
-            $request->validated('session_year'),
-            $request->validated('month'),
-            $request->validated('month_order'),
-            $request->validated('issue_date'),
-            $request->validated('due_date'),
-            $request->validated('school_class_id'),
-            $request->boolean('include_one_time')
-        );
+        $student->load('current_enrollment');
+        $classId = $student->current_enrollment?->school_class_id;
+        $classFees = $classId ? $this->feeService->classMonthlyFees($classId) : ['session_year' => SystemSetting::currentSessionYear(), 'lines' => [], 'total' => 0.0];
+
+        $profile = StudentFeeProfile::where('student_id', $student->id)
+            ->where('session_year', $classFees['session_year'])
+            ->first();
 
         return response()->json([
-            'message' => "Successfully generated {$count} invoices.",
-            'generated_count' => $count,
+            'session_year' => $classFees['session_year'],
+            'school_class_id' => $classId,
+            'class_fee_lines' => $classFees['lines'],
+            'class_monthly_total' => $classFees['total'],
+            'profile' => $profile,
+            'is_locked' => $this->feeService->isFeeProfileLocked($student->id, $classFees['session_year']),
         ]);
+    }
+
+    /**
+     * Void a recorded fee payment (wrong amount, wrong student, bounced cheque...).
+     */
+    public function voidPayment(Request $request, FeePayment $payment): RedirectResponse
+    {
+        $validated = $request->validate([
+            'void_reason' => ['required', 'string', 'min:3', 'max:255'],
+        ]);
+
+        $this->feeService->voidPayment($payment, $validated['void_reason'], (int) auth()->id());
+
+        return back()->with('success', "Payment {$payment->receipt_no} voided and the invoices re-opened.");
     }
 
     /**
      * Collect Single, Multi-Month, Partial, or Defaulter Lump-Sum Payment
      */
-    public function collectPayment(CollectPaymentRequest $request)
+    public function collectPayment(CollectPaymentRequest $request): RedirectResponse
     {
         $payment = $this->feeService->processPayment(
             $request->validated(),

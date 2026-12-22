@@ -18,11 +18,14 @@ class StaffSalaryAdvance extends Model
         'status',
         'reason',
         'issued_by',
+        'payment_method',
+        'written_off_amount',
     ];
 
     protected $casts = [
         'amount' => 'decimal:2',
         'adjusted_amount' => 'decimal:2',
+        'written_off_amount' => 'decimal:2',
         'issued_date' => 'date:Y-m-d',
     ];
 
@@ -30,7 +33,7 @@ class StaffSalaryAdvance extends Model
 
     public function getRemainingAmountAttribute(): float
     {
-        return max(0, (float) $this->amount - (float) ($this->adjusted_amount ?? 0));
+        return max(0, (float) $this->amount - (float) ($this->adjusted_amount ?? 0) - (float) ($this->written_off_amount ?? 0));
     }
 
     public function staff(): BelongsTo

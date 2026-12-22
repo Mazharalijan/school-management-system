@@ -13,6 +13,8 @@ import ImposeFineModal from '@/Pages/Fines/components/ImposeFineModal';
 import CollectFineModal from '@/Pages/Fines/components/CollectFineModal';
 import FineReceiptModal from '@/Pages/Fines/components/FineReceiptModal';
 import { cn } from '@/lib/utils';
+import Money from '@/components/Money';
+import StatusBadge from '@/components/StatusBadge';
 
 export default function StudentDetailsModal({ isOpen, onClose, student, currentSessionYear = "2026-2027", }) {
     // All hooks MUST be declared unconditionally at top of component
@@ -74,15 +76,7 @@ export default function StudentDetailsModal({ isOpen, onClose, student, currentS
                             <Badge variant="outline" className="font-mono bg-muted text-muted-foreground border-border">
                                 #{student.admission_number || 'N/A'}
                             </Badge>
-                            <Badge
-                                className={
-                                    student.status === 'active'
-                                        ? 'bg-emerald-100 dark:bg-emerald-950/70 text-emerald-800 dark:text-emerald-300 hover:bg-emerald-100 border-0 capitalize'
-                                        : 'bg-amber-100 dark:bg-amber-950/70 text-amber-800 dark:text-amber-300 hover:bg-amber-100 border-0 capitalize'
-                                }
-                            >
-                                {student.status || 'Active'}
-                            </Badge>
+                            <StatusBadge status={student.status || 'active'} />
                         </div>
                     </DialogTitle>
                 </DialogHeader>
@@ -262,7 +256,7 @@ export default function StudentDetailsModal({ isOpen, onClose, student, currentS
                                         <tbody className="divide-y divide-border">
                                             <tr className="hover:bg-muted/50">
                                                 <td className="px-3 py-2 font-mono font-bold text-foreground">
-                                                    Rs. {admissionAmount}{' '}
+                                                    <Money value={admissionAmount} decimals={0} />{' '}
                                                     <Badge
                                                         className={
                                                             admissionStatus === 'paid'
@@ -274,7 +268,7 @@ export default function StudentDetailsModal({ isOpen, onClose, student, currentS
                                                     </Badge>
                                                 </td>
                                                 <td className="px-3 py-2 font-semibold text-foreground">
-                                                    Rs. {totalMonthlyFee.toLocaleString()}
+                                                    <Money value={totalMonthlyFee} decimals={0} />
                                                 </td>
                                                 <td className="px-3 py-2 text-muted-foreground">
                                                     {student.fee_profile?.discount_reason ? (
@@ -323,20 +317,10 @@ export default function StudentDetailsModal({ isOpen, onClose, student, currentS
                                                             {inv.title || inv.month_name || 'Monthly Fee'}
                                                         </td>
                                                         <td className="px-3 py-2 font-semibold text-foreground">
-                                                            Rs. {(inv.amount || inv.total_amount)?.toLocaleString()}
+                                                            <Money value={inv.amount || inv.total_amount} decimals={0} />
                                                         </td>
                                                         <td className="px-3 py-2">
-                                                            <Badge
-                                                                className={
-                                                                    inv.status === 'paid'
-                                                                        ? 'bg-emerald-100 dark:bg-emerald-950/70 text-emerald-800 dark:text-emerald-300 border-0 capitalize'
-                                                                        : inv.status === 'partially_paid'
-                                                                            ? 'bg-blue-100 dark:bg-blue-950/70 text-blue-800 dark:text-blue-300 border-0 capitalize'
-                                                                            : 'bg-amber-100 dark:bg-amber-950/70 text-amber-800 dark:text-amber-300 border-0 capitalize'
-                                                                }
-                                                            >
-                                                                {inv.status}
-                                                            </Badge>
+                                                            <StatusBadge status={inv.status} />
                                                         </td>
                                                     </tr>
                                                 ))
@@ -556,22 +540,10 @@ export default function StudentDetailsModal({ isOpen, onClose, student, currentS
                                                             {fn.reason}
                                                         </td>
                                                         <td className="px-3 py-2 text-right font-mono font-bold text-foreground">
-                                                            Rs. {Number(fn.amount).toFixed(2)}
+                                                            <Money value={fn.amount} />
                                                         </td>
                                                         <td className="px-3 py-2 text-center">
-                                                            <Badge
-                                                                variant="outline"
-                                                                className={cn(
-                                                                    "text-[10px] capitalize",
-                                                                    fn.status === 'paid'
-                                                                        ? "bg-emerald-50 text-emerald-700 border-emerald-300"
-                                                                        : fn.status === 'waived'
-                                                                        ? "bg-purple-50 text-purple-700 border-purple-300"
-                                                                        : "bg-amber-50 text-amber-700 border-amber-300"
-                                                                )}
-                                                            >
-                                                                {fn.status}
-                                                            </Badge>
+                                                            <StatusBadge status={fn.status} className="text-[10px]" />
                                                         </td>
                                                         <td className="px-3 py-2 text-right whitespace-nowrap">
                                                             {fn.status === 'unpaid' && (

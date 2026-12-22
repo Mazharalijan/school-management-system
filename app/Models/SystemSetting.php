@@ -38,6 +38,22 @@ class SystemSetting extends Model
 
     protected $appends = ['logo_url'];
 
+    /**
+     * The academic session in use, always in "YYYY-YYYY" form (e.g. "2026-2027").
+     */
+    public static function currentSessionYear(): string
+    {
+        $configured = static::query()->value('current_session_year');
+
+        if (! empty($configured)) {
+            return $configured;
+        }
+
+        $year = (int) date('Y');
+
+        return $year.'-'.($year + 1);
+    }
+
     public function getLogoUrlAttribute(): ?string
     {
         return $this->logo_path ? Storage::url($this->logo_path) : null;

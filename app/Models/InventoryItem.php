@@ -23,6 +23,7 @@ class InventoryItem extends Model
         'purchase_date',
         'status',
         'notes',
+        'expense_id',
     ];
 
     protected $casts = [

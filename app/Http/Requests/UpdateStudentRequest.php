@@ -106,10 +106,6 @@ class UpdateStudentRequest extends FormRequest
     {
         $merges = [];
 
-        if (! $this->has('session_year') || empty($this->session_year)) {
-            $merges['session_year'] = date('Y');
-        }
-
         if (! $this->has('status') || empty($this->status)) {
             $student = $this->route('student');
             $merges['status'] = is_object($student) ? ($student->status ?? 'active') : 'active';

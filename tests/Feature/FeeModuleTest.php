@@ -108,7 +108,7 @@ class FeeModuleTest extends TestCase
             'school_class_id' => $this->class->id,
             'fee_head_id' => $this->tuitionHead->id,
             'amount' => 3000.00,
-            'session_year' => '2026',
+            'session_year' => '2026-2027',
         ]);
 
         $student = $this->createStudent([
@@ -121,7 +121,7 @@ class FeeModuleTest extends TestCase
             'school_class_id' => $this->class->id,
             'section_id' => $this->section->id,
             'roll_number' => '01',
-            'session_year' => '2026',
+            'session_year' => '2026-2027',
             'is_current' => true,
             'enrolled_at' => now(),
         ]);

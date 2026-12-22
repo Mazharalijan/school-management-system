@@ -48,6 +48,7 @@ import {
     History,
     AlertCircle
 } from 'lucide-react';
+import Money from '@/components/Money';
 
 export default function StaffIndex({ staff = { data: [] }, filters = {} }) {
     // Dropdown Preset Options
@@ -413,7 +414,7 @@ export default function StaffIndex({ staff = { data: [] }, filters = {} }) {
                                                 {parseFloat(member.pending_advances_sum || 0) > 0 && (
                                                     <div className="mt-1">
                                                         <Badge className="bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 border border-amber-300 dark:border-amber-800 text-[10px] py-0 px-1.5 font-mono">
-                                                            Advance Debt: PKR {parseFloat(member.pending_advances_sum).toLocaleString()}
+                                                            Advance Debt: <Money value={parseFloat(member.pending_advances_sum)} decimals={0} />
                                                         </Badge>
                                                     </div>
                                                 )}
@@ -1228,25 +1229,25 @@ export default function StaffIndex({ staff = { data: [] }, filters = {} }) {
                                                         <div className="bg-card p-3 rounded-xs border border-border">
                                                             <span className="text-[11px] text-muted-foreground block font-medium">Base Salary</span>
                                                             <span className="text-sm font-bold font-mono text-foreground">
-                                                                PKR {pBaseSalary.toLocaleString(undefined, { minimumFractionDigits: 2 })}
+                                                                <Money value={pBaseSalary} />
                                                             </span>
                                                         </div>
                                                         <div className="bg-card p-3 rounded-xs border border-border">
                                                             <span className="text-[11px] text-muted-foreground block font-medium">Pending Advance Debt</span>
                                                             <span className={`text-sm font-bold font-mono ${pPendingAdvance > 0 ? 'text-amber-600 dark:text-amber-400' : 'text-foreground'}`}>
-                                                                PKR {pPendingAdvance.toLocaleString(undefined, { minimumFractionDigits: 2 })}
+                                                                <Money value={pPendingAdvance} />
                                                             </span>
                                                         </div>
                                                         <div className="bg-card p-3 rounded-xs border border-border">
                                                             <span className="text-[11px] text-muted-foreground block font-medium">Advances Taken / Repaid</span>
                                                             <span className="text-xs font-bold font-mono text-foreground block">
-                                                                PKR {pTotalAdvances.toLocaleString()} / <span className="text-emerald-600 dark:text-emerald-400">{pTotalAdjusted.toLocaleString()}</span>
+                                                                <Money value={pTotalAdvances} decimals={0} /> / <span className="text-emerald-600 dark:text-emerald-400">{pTotalAdjusted.toLocaleString()}</span>
                                                             </span>
                                                         </div>
                                                         <div className="bg-card p-3 rounded-xs border border-border">
                                                             <span className="text-[11px] text-muted-foreground block font-medium">Total Net Salary Paid</span>
                                                             <span className="text-sm font-bold font-mono text-emerald-600 dark:text-emerald-400">
-                                                                PKR {pTotalPaid.toLocaleString(undefined, { minimumFractionDigits: 2 })}
+                                                                <Money value={pTotalPaid} />
                                                             </span>
                                                         </div>
                                                     </div>
@@ -1291,12 +1292,12 @@ export default function StaffIndex({ staff = { data: [] }, filters = {} }) {
                                                                                         <td className="px-3 py-2 font-mono font-bold text-foreground">{sal.voucher_no}</td>
                                                                                         <td className="px-3 py-2 font-medium text-foreground">{sal.month_year}</td>
                                                                                         <td className="px-3 py-2">{sal.payment_date}</td>
-                                                                                        <td className="px-3 py-2 font-mono">PKR {parseFloat(sal.gross_payable || 0).toLocaleString()}</td>
+                                                                                        <td className="px-3 py-2 font-mono"><Money value={parseFloat(sal.gross_payable || 0)} decimals={0} /></td>
                                                                                         <td className="px-3 py-2 font-mono text-amber-600 dark:text-amber-400 font-semibold">
                                                                                             {parseFloat(sal.advance_adjusted || 0) > 0 ? `- PKR ${parseFloat(sal.advance_adjusted).toLocaleString()}` : 'PKR 0.00'}
                                                                                         </td>
                                                                                         <td className="px-3 py-2 font-mono font-bold text-emerald-600 dark:text-emerald-400">
-                                                                                            PKR {parseFloat(sal.net_paid || 0).toLocaleString()}
+                                                                                            <Money value={parseFloat(sal.net_paid || 0)} decimals={0} />
                                                                                         </td>
                                                                                         <td className="px-3 py-2 capitalize">{sal.payment_method?.replace('_', ' ') || 'Cash'}</td>
                                                                                     </tr>
@@ -1339,9 +1340,9 @@ export default function StaffIndex({ staff = { data: [] }, filters = {} }) {
                                                                                     return (
                                                                                         <tr key={adv.id} className="hover:bg-muted/50 transition-colors">
                                                                                             <td className="px-3 py-2 font-mono">{adv.issued_date}</td>
-                                                                                            <td className="px-3 py-2 font-mono font-bold text-foreground">PKR {amt.toLocaleString()}</td>
-                                                                                            <td className="px-3 py-2 font-mono text-emerald-600 dark:text-emerald-400">PKR {adj.toLocaleString()}</td>
-                                                                                            <td className="px-3 py-2 font-mono font-bold text-amber-600 dark:text-amber-400">PKR {rem.toLocaleString()}</td>
+                                                                                            <td className="px-3 py-2 font-mono font-bold text-foreground"><Money value={amt} decimals={0} /></td>
+                                                                                            <td className="px-3 py-2 font-mono text-emerald-600 dark:text-emerald-400"><Money value={adj} decimals={0} /></td>
+                                                                                            <td className="px-3 py-2 font-mono font-bold text-amber-600 dark:text-amber-400"><Money value={rem} decimals={0} /></td>
                                                                                             <td className="px-3 py-2">
                                                                                                 {adv.status === 'adjusted' ? (
                                                                                                     <Badge className="bg-emerald-100 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-800 text-[10px]">Fully Adjusted</Badge>
@@ -1394,10 +1395,10 @@ export default function StaffIndex({ staff = { data: [] }, filters = {} }) {
                                                                                             </Badge>
                                                                                         </td>
                                                                                         <td className="px-3 py-2 text-right font-mono font-bold text-foreground">
-                                                                                            PKR {parseFloat(leg.amount || 0).toLocaleString()}
+                                                                                            <Money value={parseFloat(leg.amount || 0)} decimals={0} />
                                                                                         </td>
                                                                                         <td className="px-3 py-2 text-right font-mono font-bold text-foreground">
-                                                                                            PKR {parseFloat(leg.balance || 0).toLocaleString()}
+                                                                                            <Money value={parseFloat(leg.balance || 0)} decimals={0} />
                                                                                         </td>
                                                                                     </tr>
                                                                                 ))
